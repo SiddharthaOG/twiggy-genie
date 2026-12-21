@@ -193,3 +193,11 @@ export const messages = pgTable("messages", {
   content: jsonb("content").$type<{ text?: string; parts?: unknown[] }>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 }, (t) => [index("messages_conversation_created_idx").on(t.conversationId, t.createdAt)]);
+
+
+export const chatRateLimits = pgTable("chat_rate_limits", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  requestCount: integer("request_count").notNull().default(0),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+});
