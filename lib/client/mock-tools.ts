@@ -1,6 +1,6 @@
 import type { CartView } from "@/components/cart/cart-panel";
 
-// Mock adapter for isolated frontend development and Kimi's later handoff.
+// Mock adapter for isolated frontend development and local UI prototyping.
 // It is never selected by the production API path.
 export const mockCart: CartView = {
   cart: {

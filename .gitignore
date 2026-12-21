@@ -13,3 +13,6 @@ data/seed-report.json
 .DS_Store
 Thumbs.db
 *.tsbuildinfo
+
+# Local diagnostic reports (the existing baseline report remains tracked)
+reports/
