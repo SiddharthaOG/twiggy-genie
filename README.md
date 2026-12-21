@@ -22,6 +22,7 @@ AccioJob India AI Open — Round 2 · AI Engineer / Build
 - Node.js 20.9+ (local workstation has Node 26.14.0).
 - Neon PostgreSQL.
 - OpenAI API key for the initial AI provider adapter.
+- `/api/chat` uses a Postgres-backed per-user fixed-window limit (default 12 requests/minute) and a 900-token output cap. Set a provider-side spend limit in the OpenAI account before public launch.
 
 ## Setup
 

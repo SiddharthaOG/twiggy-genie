@@ -27,7 +27,7 @@ Updated: 21 Dec 2026
 - Database isolation: the connected Neon account currently exposes a project named `DigitalFittingRoom`. Do not reuse its database. Provision a separate Twiggy Genie Neon project or provide a dedicated Twiggy connection string before migration/seed/runtime tests.
 - Local secrets: `.env.local` is absent. Do not create a placeholder credentials file or infer secrets. Copy `.env.example` and enter real credentials locally when ready.
 - GitHub: `SiddharthaOG/twiggy-genie` is not present. Local Git initialization is possible; push/remote setup waits until the public repo is created.
-- LLM default: OpenAI via `@ai-sdk/openai`, model `gpt-4.1-mini`; an API key is required. Rate limiting and a provider-side spend cap are required before public launch.
+- LLM default: OpenAI via `@ai-sdk/openai`, model `gpt-4.1-mini`; an API key is required. A database-backed per-user chat limit (12 requests/minute by default) and 900-token output cap are implemented. A provider-side spend cap is still required before public launch.
 - Default profile budget when omitted: ₹500. This is a guidance threshold, not an explicit order cap; over-default orders require acknowledgement, not hard rejection.
 - Opening hours: `is_open=false` always closes the restaurant. When true, validate `open_hours` in Asia/Kolkata, including overnight intervals. Malformed/missing hours fail closed.
 - Unknown/missing allergen arrays are blocked for users with allergies; explicit empty arrays mean no declared allergens.
