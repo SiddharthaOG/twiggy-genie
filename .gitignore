@@ -46,3 +46,6 @@ Thumbs.db
 
 # TypeScript build cache
 *.tsbuildinfo
+
+# Local diagnostic reports (the existing baseline report remains tracked)
+reports/
