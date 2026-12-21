@@ -8,6 +8,7 @@ import { getDb } from "@/src/server/db/client";
 import { conversations, messages, orders, profiles, type EffectiveConstraints } from "@/src/server/db/schema";
 import { createGenieMcpClient } from "@/src/server/chat/mcp-client";
 import { isShortAffirmative, isShortNegative, parseChatConstraints } from "@/src/server/chat/constraint-parser";
+import { consumeChatRateLimit } from "@/src/server/chat/rate-limit";
 import { normalizeAllergens } from "@/src/server/db/dataset-map";
 
 export const runtime = "nodejs";
@@ -155,6 +156,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { code: "PROFILE_REQUIRED", message: "Complete your food profile." } }, { status: 409 });
   }
 
+  const rateLimit = await consumeChatRateLimit(user.id);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: { code: "RATE_LIMITED", message: "Genie is receiving too many requests. Please try again shortly." } },
+      { status: 429, headers: { "Retry-After": String(rateLimit.retryAfterSeconds) } }
+    );
+  }
+
   const userText = lastUserText(parsed.data.messages[parsed.data.messages.length - 1]);
   const originalMessages = parsed.data.messages as UIMessage[];
   const appendUserMessage = async () => {
@@ -299,7 +308,7 @@ export async function POST(request: Request) {
       "Help the user order from restaurants in the profile's city using the available MCP tools.",
       "The server enforces diet, allergen, city, price, restaurant availability and confirmation rules. Never claim a tool succeeded unless its result proves it.",
       "Never expose or request a bearer token. Never attempt to place an order yourself; place_order is not available to you.",
-      "Always show a cart preview and wait for explicit approval. The approval action is a structured button outside the model; do not infer approval from conversational text.",
+      "Always show a cart preview and wait for explicit approval. The UI approval button sends a structured server action. A whole short affirmative typed while a confirmation is pending is intercepted by the server-side confirmation gate before you are called; never treat mixed replies or edits as approval.",
       "Ask at most one clarifying question only when necessary: no actionable food request, ambiguous edit target, unsupported restriction, a new restaurant conflicts with the active cart, or no result satisfies all constraints.",
       "Never ask the user to relax diet or allergen restrictions. Offer only safe alternatives.",
       "Otherwise act: choose the best compliant result by rating and then ETA, use quantity one unless a quantity is stated, state your assumption, and preview.",
@@ -315,6 +324,7 @@ export async function POST(request: Request) {
       system,
       messages: await convertToModelMessages(parsed.data.messages as UIMessage[]),
       tools,
+      maxOutputTokens: 900,
       stopWhen: stepCountIs(8),
       onFinish: async ({ text }) => {
         const askedClarification = /\?\s*$/.test(text.trim());

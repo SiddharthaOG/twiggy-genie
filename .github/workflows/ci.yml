@@ -1,7 +1,14 @@
 name: Twiggy Genie CI
 on:
   push:
-    branches: [main, dev, "feat/**", "fix/**"]
+    branches:
+      - main
+      - dev
+      - "feat/**"
+      - "fix/**"
+      - "chore/**"
+      - "docs/**"
+      - "test/**"
   pull_request:
     branches: [main, dev]
 permissions:

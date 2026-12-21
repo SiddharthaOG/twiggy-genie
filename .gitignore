@@ -1,17 +1,50 @@
+# Dependencies
 node_modules/
+.pnp
+.pnp.js
+
+# Next.js
 .next/
 out/
+dist/
 build/
-coverage/
+next-env.d.ts
+
+# Secrets — never commit local or deployed environment files
 .env
 .env.*
 !.env.example
+
+# Deployment tooling
+.vercel/
+.turbo/
+
+# Tests and reports
+coverage/
+.nyc_output/
+reports/
+
+# Logs
 *.log
 npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local dataset inspection output (keep the versioned source archive)
 data/_inspection/
 data/seed-report.json
+
+# OS / editor
 .DS_Store
 Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.fleet/
+
+# TypeScript build cache
 *.tsbuildinfo
 
 # Local diagnostic reports (the existing baseline report remains tracked)
