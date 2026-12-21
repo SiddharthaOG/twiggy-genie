@@ -1,0 +1,1 @@
+ALTER TABLE "confirmations" ADD COLUMN "explicit_max_eta" integer;

@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797857971922,
+      "tag": "0000_amazing_cloak",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797859661969,
+      "tag": "0001_confirmation_eta_constraint",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "drizzle-kit push",
+    "db:seed": "tsx scripts/seed.ts",
+    "eval": "tsx scripts/eval.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/mcp": "2.0.120",
+    "@ai-sdk/openai": "4.0.142",
+    "@ai-sdk/react": "4.0.212",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@opentelemetry/api": "1.9.0",
+    "@vercel/otel": "2.3.0",
+    "ai": "7.1.16",
+    "bcryptjs": "3.0.3",
+    "dotenv": "18.0.10",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
+    "mcp-handler": "2.6.0",
+    "motion": "15.0.3",
+    "next": "16.5.3",
+    "postgres": "4.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "drizzle-kit": "0.31.11",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3"
+  }
+}

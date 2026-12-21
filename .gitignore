@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+data/_inspection/
+data/seed-report.json
+.DS_Store
+Thumbs.db
+*.tsbuildinfo

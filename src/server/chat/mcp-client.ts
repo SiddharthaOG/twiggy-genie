@@ -1,0 +1,20 @@
+import { createMCPClient } from "@ai-sdk/mcp";
+import { mintShortLivedMcpToken } from "../auth/bearer";
+
+export async function createGenieMcpClient(userId: string, conversationId: string) {
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) throw new Error("APP_URL must point to the deployed or local Next.js origin.");
+  const token = await mintShortLivedMcpToken(userId, 5 * 60, conversationId);
+  const url = new URL("/mcp", appUrl).toString();
+  const client = await createMCPClient({
+    transport: {
+      type: "http", url, headers: { Authorization: "Bearer " + token },
+      redirect: "error", terminateSessionOnClose: true
+    },
+    protocolVersionDiscovery: true,
+    onUncaughtError: (error) => console.error("Genie MCP client error:", error)
+  });
+  const allTools = await client.tools();
+  const { place_order: _serverOnlyPlaceOrder, ...modelTools } = allTools;
+  return { client, tools: modelTools, token, url };
+}

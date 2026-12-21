@@ -1,0 +1,31 @@
+import { NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { getSessionUser } from "@/src/server/auth/session";
+import { getDb } from "@/src/server/db/client";
+import { conversations, profiles } from "@/src/server/db/schema";
+export const runtime = "nodejs";
+export async function POST() {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: { code: "UNAUTHORIZED", message: "Please log in." } }, { status: 401 });
+  const [profile] = await getDb().select().from(profiles).where(eq(profiles.userId,user.id)).limit(1);
+  if (!profile) return NextResponse.json({ error: { code: "PROFILE_REQUIRED" } }, { status: 409 });
+  const [row] = await getDb().insert(conversations).values({
+    userId:user.id,state:"IDLE",askedClarification:false,
+    constraints:{diet:profile.diet,exclude_allergens:profile.allergens}
+  }).returning({id:conversations.id});
+  return NextResponse.json({conversationId:row.id});
+}
+export async function GET(request:Request) {
+  const user=await getSessionUser();
+  if(!user) return NextResponse.json({error:{code:"UNAUTHORIZED"}},{status:401});
+  const parsed=z.object({id:z.uuid()}).safeParse({id:new URL(request.url).searchParams.get("id")});
+  if(!parsed.success) return NextResponse.json({error:{code:"VALIDATION_ERROR"}},{status:400});
+  const [row]=await getDb().select({
+    id:conversations.id,state:conversations.state,
+    pendingAcknowledgements:conversations.pendingAcknowledgements,
+    askedClarification:conversations.askedClarification
+  }).from(conversations).where(and(eq(conversations.id,parsed.data.id),eq(conversations.userId,user.id))).limit(1);
+  if(!row) return NextResponse.json({error:{code:"NOT_FOUND"}},{status:404});
+  return NextResponse.json(row);
+}
