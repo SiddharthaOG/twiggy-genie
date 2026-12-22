@@ -4,7 +4,7 @@ config({ path: [".env.local", ".env"] });
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import { getDb } from "../src/server/db/client";
+import { getDb, getSqlClient } from "../src/server/db/client";
 import { users } from "../src/server/db/schema";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { createGenieMcpClient } from "../src/server/chat/mcp-client";
@@ -374,7 +374,9 @@ main().catch(error => {
 }).finally(async () => {
   if (!createdUserIds.length) return;
   try {
-    await getDb().delete(users).where(inArray(users.id, createdUserIds));
+    const db = getDb();
+    await db.delete(users).where(inArray(users.id, createdUserIds));
+    await getSqlClient().end({ timeout: 5 });
     console.error("SMOKE_CLEANUP: removed " + createdUserIds.length + " synthetic users and cascaded test state.");
   } catch (error) {
     console.error("SMOKE_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");

@@ -3,7 +3,7 @@ config({ path: [".env.local", ".env"] });
 
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
-import { getDb } from "../src/server/db/client";
+import { getDb, getSqlClient } from "../src/server/db/client";
 import { users } from "../src/server/db/schema";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -439,7 +439,9 @@ main().catch(error => {
 }).finally(async () => {
   if (!createdUserIds.length) return;
   try {
-    await getDb().delete(users).where(inArray(users.id, createdUserIds));
+    const db = getDb();
+    await db.delete(users).where(inArray(users.id, createdUserIds));
+    await getSqlClient().end({ timeout: 5 });
     console.error("EVAL_CLEANUP: removed " + createdUserIds.length + " synthetic users and cascaded evaluation state.");
   } catch (error) {
     console.error("EVAL_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");
