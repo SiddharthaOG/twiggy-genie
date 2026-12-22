@@ -64,7 +64,7 @@ export function GenieChat(){
  },[conversation]);
 
  if(setupError)return <div className="card p-6 text-sm text-red-700">{setupError}</div>;
- if(!conversation)return <div className="card flex min-h-[420px] items-center justify-center text-sm text-[#8a7a6a]">Waking up your Genie…</div>;
+ if(!conversation)return <div className="card flex min-h-[420px] items-center justify-center text-sm text-[var(--tw-muted)]">Waking up your Genie…</div>;
  return <ChatWorkspace key={conversation.id} conversationId={conversation.id} onPreview={onPreview} preview={preview} previewError={previewError} notice={notice} confirming={confirming} reconfirm={reconfirm} onApprove={approve} onDismissPreview={()=>{setPreview(null);setPreviewError("");}} refreshKey={refreshKey}/>
 }
 
@@ -80,12 +80,12 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
  return (
   <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
    <section className="card flex min-h-[670px] flex-col overflow-hidden">
-    <div className="flex items-center justify-between border-b border-[#2b2118]/10 px-5 py-4">
-     <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#1b1410] text-xl text-[#ffb703]">✳</span><div><h1 className="display-font text-2xl">Genie</h1><p className="text-[11px] text-[#8a7a6a]">Your personal food concierge</p></div></div>
+    <div className="flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
+     <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]">✳</span><div><h1 className="display-font text-2xl">Genie</h1><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div></div>
      <div className="flex gap-2"><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
     </div>
     <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
-     {messages.length===0&&<div className="max-w-lg py-8"><p className="eyebrow text-[#fb8500]">What sounds good?</p><h2 className="display-font mt-3 text-4xl leading-tight">A craving, a constraint, or just a mood.</h2><p className="mt-3 text-sm leading-7 text-[#8a7a6a]">Try “spicy vegetarian food under ₹300, no peanuts” or “Jain lunch that arrives in 30 minutes”.</p><div className="mt-6 flex flex-wrap gap-2">{["Something spicy under ₹300","Jain lunch, not too spicy","A quick dinner for one"].map(x=><button key={x} onClick={()=>void sendMessage({text:x})} className="rounded-full border border-[#2b2118]/10 bg-white px-4 py-2 text-xs font-semibold hover:border-[#fb8500]">{x}</button>)}</div></div>}
+     {messages.length===0&&<div className="max-w-lg py-8"><p className="eyebrow text-[var(--tw-action)]">What sounds good?</p><h2 className="display-font mt-3 text-4xl leading-tight">A craving, a constraint, or just a mood.</h2><p className="mt-3 text-sm leading-7 text-[var(--tw-muted)]">Try “spicy vegetarian food under ₹300, no peanuts” or “Jain lunch that arrives in 30 minutes”.</p><div className="mt-6 flex flex-wrap gap-2">{["Something spicy under ₹300","Jain lunch, not too spicy","A quick dinner for one"].map(x=><button key={x} onClick={()=>void sendMessage({text:x})} className="rounded-full border border-[var(--tw-line)] bg-white px-4 py-2 text-xs font-semibold hover:border-[var(--tw-action)]">{x}</button>)}</div></div>}
      {messages.map(message=><div key={message.id} className="space-y-2">
       {message.parts.map((part,index)=>{
        const item=part as ChatPart;
@@ -100,23 +100,23 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
      </div>)}
      {busy&&<ToolTrace label="Genie is thinking…" status="running"/>}
      {previewError&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{previewError}</p>}
-     {notice&&<p role="status" className="rounded-xl bg-[#2a9d8f]/10 p-3 text-xs font-semibold text-[#267c72]">{notice}</p>}
-     {preview&&<div className="rounded-2xl border border-[#fb8500]/30 bg-[#fff6e9] p-4">
-      <div className="flex items-center justify-between"><p className="eyebrow text-[#fb8500]">Order preview</p><button onClick={onDismissPreview} className="text-xs text-[#8a7a6a]">Dismiss</button></div>
+     {notice&&<p role="status" className="rounded-xl bg-[var(--tw-basil)]/10 p-3 text-xs font-semibold text-[var(--tw-basil)]">{notice}</p>}
+     {preview&&<div className="rounded-2xl border border-[var(--tw-action)]/30 bg-[var(--tw-cream)] p-4">
+      <div className="flex items-center justify-between"><p className="eyebrow text-[var(--tw-action)]">Order preview</p><button onClick={onDismissPreview} className="text-xs text-[var(--tw-muted)]">Dismiss</button></div>
       <h3 className="display-font mt-1 text-2xl">{preview.restaurant.name}</h3>
       <div className="mt-3 space-y-2">{preview.items.map((i,index)=><div key={index} className="flex justify-between text-xs"><span>{i.quantity} × {i.name}</span><strong>₹{i.quantity*i.unit_price}</strong></div>)}</div>
-      <div className="mt-3 flex items-end justify-between border-t border-[#2b2118]/10 pt-3"><div><p className="text-[11px] text-[#8a7a6a]">Estimated arrival</p><p className="text-sm font-bold">{preview.eta_minutes} minutes</p></div><strong className="display-font text-3xl">₹{preview.total}</strong></div>
-      {preview.acknowledgements_required.length>0&&<p className="mt-3 rounded-xl bg-[#fb8500]/10 p-3 text-xs font-semibold text-[#8e4900]">This order needs an additional acknowledgement: {preview.acknowledgements_required.join(", ")}.</p>}
-      {reconfirm&&<p className="mt-3 rounded-xl bg-[#fb8500]/10 p-3 text-xs font-semibold text-[#8e4900]">The server has recorded the first acknowledgement request. Confirm once more to place the order.</p>}
+      <div className="mt-3 flex items-end justify-between border-t border-[var(--tw-line)] pt-3"><div><p className="text-[11px] text-[var(--tw-muted)]">Estimated arrival</p><p className="text-sm font-bold">{preview.eta_minutes} minutes</p></div><strong className="display-font text-3xl">₹{preview.total}</strong></div>
+      {preview.acknowledgements_required.length>0&&<p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">This order needs an additional acknowledgement: {preview.acknowledgements_required.join(", ")}.</p>}
+      {reconfirm&&<p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">The server has recorded the first acknowledgement request. Confirm once more to place the order.</p>}
       <Button className="mt-4 w-full" tone="dark" onClick={onApprove} disabled={confirming}>{confirming?"Confirming…":reconfirm?"Yes, place this order":"Yes, place order"} <span aria-hidden>→</span></Button>
      </div>}
     </div>
-    <form onSubmit={submit} className="border-t border-[#2b2118]/10 bg-white/70 p-4 sm:p-5">
-     <div className="flex items-end gap-2 rounded-[20px] border border-[#2b2118]/10 bg-white p-2 focus-within:border-[#fb8500]">
+    <form onSubmit={submit} className="border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">
+     <div className="flex items-end gap-2 rounded-[20px] border border-[var(--tw-line)] bg-white p-2 focus-within:border-[var(--tw-action)]">
       <textarea value={input} onChange={e=>setInput(e.target.value)} rows={1} placeholder="Tell Genie what you're craving…" className="max-h-32 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none" onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();void submit(e as unknown as React.FormEvent<HTMLFormElement>);}}}/>
       <Button type="submit" tone="saffron" disabled={busy||!input.trim()} className="mb-1 px-4 py-3">Send ↑</Button>
      </div>
-     <p className="mt-2 text-center text-[10px] text-[#a29283]">Genie checks every dish against your saved food rules. You approve every order.</p>
+     <p className="mt-2 text-center text-[10px] text-[var(--tw-muted)]">Genie checks every dish against your saved food rules. You approve every order.</p>
     </form>
    </section>
    <div className="xl:sticky xl:top-5 xl:h-[calc(100vh-40px)]"><CartPanel key={refreshKey} onPreview={onPreview}/></div>

@@ -33,24 +33,24 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   }
 
   return (
-    <main className="grid min-h-screen bg-[#fff6e9] lg:grid-cols-[1.05fr_.95fr]">
-      <section className="relative hidden overflow-hidden bg-[#1b1410] p-12 text-[#fffdf8] lg:flex lg:flex-col lg:justify-between">
+    <main className="grid min-h-screen bg-[var(--tw-cream)] lg:grid-cols-[1.05fr_.95fr]">
+      <section className="relative hidden overflow-hidden bg-[var(--tw-espresso)] p-12 text-[var(--tw-paper)] lg:flex lg:flex-col lg:justify-between">
         <Brand />
         <div className="relative z-10 max-w-xl pb-12">
-          <p className="eyebrow mb-5 text-[#ffb703]">Good food. Clear decisions.</p>
-          <h1 className="display-font text-6xl leading-[.98] xl:text-7xl">A little more <span className="text-[#ffb703]">magic</span> before the first bite.</h1>
+          <p className="eyebrow mb-5 text-[var(--tw-saffron)]">Good food. Clear decisions.</p>
+          <h1 className="display-font text-6xl leading-[.98] xl:text-7xl">A little more <span className="text-[var(--tw-saffron)]">magic</span> before the first bite.</h1>
           <p className="mt-6 max-w-md text-sm leading-7 text-white/60">Genie finds food that fits your taste and your hard rules, then asks before it orders.</p>
         </div>
-        <div className="absolute -right-20 top-1/4 h-[470px] w-[470px] rounded-full border border-[#ffb703]/20" />
-        <div className="absolute -right-5 top-[32%] h-[340px] w-[340px] rounded-full bg-[#fb8500]/15 blur-2xl" />
+        <div className="absolute -right-20 top-1/4 h-[470px] w-[470px] rounded-full border border-[var(--tw-saffron)]/20" />
+        <div className="absolute -right-5 top-[32%] h-[340px] w-[340px] rounded-full bg-[var(--tw-action)]/15 blur-2xl" />
         <p className="text-xs text-white/35">Twiggy Genie · Food, thoughtfully delivered.</p>
       </section>
       <section className="flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md">
           <div className="mb-10 lg:hidden"><Brand /></div>
-          <p className="eyebrow text-[#fb8500]">{signup ? "Let's get started" : "Welcome back"}</p>
+          <p className="eyebrow text-[var(--tw-action)]">{signup ? "Let's get started" : "Welcome back"}</p>
           <h2 className="display-font mt-3 text-5xl">{signup ? "Make room for good." : "Come hungry."}</h2>
-          <p className="mt-3 text-sm leading-6 text-[#8a7a6a]">{signup ? "Set your food rules once. Genie will keep them in mind." : "Your next good meal is just a sentence away."}</p>
+          <p className="mt-3 text-sm leading-6 text-[var(--tw-muted)]">{signup ? "Set your food rules once. Genie will keep them in mind." : "Your next good meal is just a sentence away."}</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
             {signup && <label className="block text-xs font-bold">Name<input className="input mt-2" name="name" autoComplete="name" required /></label>}
             <label className="block text-xs font-bold">Email<input className="input mt-2" type="email" name="email" autoComplete="email" required /></label>
@@ -58,13 +58,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             {signup && <>
               <label className="block text-xs font-bold">City<select name="city" className="input mt-2"><option>Hyderabad</option><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Pune</option><option>Chennai</option></select></label>
               <label className="block text-xs font-bold">Diet<select name="diet" className="input mt-2"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
-              <label className="block text-xs font-bold">Allergens <span className="font-normal text-[#8a7a6a]">(comma separated)</span><input className="input mt-2" name="allergens" placeholder="peanuts, dairy" /></label>
+              <label className="block text-xs font-bold">Allergens <span className="font-normal text-[var(--tw-muted)]">(comma separated)</span><input className="input mt-2" name="allergens" placeholder="peanuts, dairy" /></label>
               <label className="block text-xs font-bold">Default budget (₹)<input className="input mt-2" type="number" name="budget" min="0" defaultValue="500" /></label>
             </>}
             {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             <Button type="submit" disabled={busy} className="w-full" tone="dark">{busy ? "One moment…" : signup ? "Create account" : "Log in"} <span aria-hidden>→</span></Button>
           </form>
-          <p className="mt-6 text-sm text-[#8a7a6a]">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="font-bold text-[#1b1410] underline decoration-[#fb8500] underline-offset-4" href={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Create account"}</Link></p>
+          <p className="mt-6 text-sm text-[var(--tw-muted)]">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="font-bold text-[var(--tw-espresso)] underline decoration-[var(--tw-action)] underline-offset-4" href={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Create account"}</Link></p>
         </div>
       </section>
     </main>

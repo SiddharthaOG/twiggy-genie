@@ -49,32 +49,32 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   const cart = data?.cart;
   return (
     <aside className="card flex h-full min-h-[410px] flex-col overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[#2b2118]/10 px-5 py-4">
+      <div className="flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
         <div>
-          <p className="eyebrow text-[#8a7a6a]">Your order</p>
+          <p className="eyebrow text-[var(--tw-muted)]">Your order</p>
           <h2 className="display-font mt-1 text-[26px]">The basket</h2>
         </div>
-        <span className="rounded-full bg-[#ffb703]/20 px-3 py-1 text-xs font-bold">{cart?.items.length ?? 0} items</span>
+        <span className="rounded-full bg-[var(--tw-saffron)]/20 px-3 py-1 text-xs font-bold">{cart?.items.length ?? 0} items</span>
       </div>
       <div className="flex-1 space-y-3 p-5">
-        {loading ? <p className="text-sm text-[#8a7a6a]">Loading your basket…</p> :
+        {loading ? <p className="text-sm text-[var(--tw-muted)]">Loading your basket…</p> :
           !cart?.items.length ? (
-            <div className="grid h-48 place-items-center rounded-2xl border border-dashed border-[#2b2118]/15 p-5 text-center">
-              <div><div className="text-3xl">🥣</div><p className="mt-2 text-sm font-semibold">Your basket is waiting</p><p className="mt-1 text-xs text-[#8a7a6a]">Tell Genie what sounds good.</p></div>
+            <div className="grid h-48 place-items-center rounded-2xl border border-dashed border-[var(--tw-line)] p-5 text-center">
+              <div><div className="text-3xl">🥣</div><p className="mt-2 text-sm font-semibold">Your basket is waiting</p><p className="mt-1 text-xs text-[var(--tw-muted)]">Tell Genie what sounds good.</p></div>
             </div>
           ) : (
             <>
-              {cart.restaurant && <div className="text-xs font-semibold text-[#8a7a6a]">{cart.restaurant.name} · {cart.restaurant.cuisine}</div>}
+              {cart.restaurant && <div className="text-xs font-semibold text-[var(--tw-muted)]">{cart.restaurant.name} · {cart.restaurant.cuisine}</div>}
               <AnimatePresence initial={false}>
                 {cart.items.map((item) => (
                   <motion.div key={item.dish_id}
                     initial={reduceMotion ? false : { opacity: 0, height: 0, scale: .98 }}
                     animate={{ opacity: 1, height: "auto", scale: 1 }}
                     exit={reduceMotion ? undefined : { opacity: 0, height: 0, scale: .97 }}
-                    className="flex items-center justify-between gap-3 overflow-hidden rounded-2xl bg-[#fff6e9] p-3">
+                    className="flex items-center justify-between gap-3 overflow-hidden rounded-2xl bg-[var(--tw-cream)] p-3">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{item.name}</p>
-                      <p className="mt-1 text-xs text-[#8a7a6a]">₹{item.unit_price} each</p>
+                      <p className="mt-1 text-xs text-[var(--tw-muted)]">₹{item.unit_price} each</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <button aria-label={`Decrease ${item.name}`} onClick={() => void updateQuantity(item, item.quantity - 1)} className="grid h-7 w-7 place-items-center rounded-full bg-white text-sm">−</button>
@@ -93,9 +93,9 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
           </div>
         )}
       </div>
-      <div className="border-t border-[#2b2118]/10 bg-white/65 p-5">
-        <div className="mb-3 flex items-center justify-between text-sm"><span className="text-[#8a7a6a]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
-        <div className="mb-4 flex items-center justify-between"><span className="text-sm text-[#8a7a6a]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
+      <div className="border-t border-[var(--tw-line)] bg-white/65 p-5">
+        <div className="mb-3 flex items-center justify-between text-sm"><span className="text-[var(--tw-muted)]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
+        <div className="mb-4 flex items-center justify-between"><span className="text-sm text-[var(--tw-muted)]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
         <Button className="w-full" tone="dark" disabled={!cart?.items.length || !data?.is_orderable} onClick={onPreview}>Preview order <span aria-hidden>→</span></Button>
       </div>
     </aside>
