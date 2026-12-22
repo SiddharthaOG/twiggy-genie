@@ -19,7 +19,12 @@ const constraintsSchema = z.object({
 const restaurantSchema = z.object({
   id: z.string(), name: z.string(), cuisine: z.array(z.string()), rating: z.number(),
   price_band: z.number(), eta_minutes: z.number(), is_open: z.boolean(), city: z.string(),
-  veg: z.boolean(), jain_friendly: z.boolean(), min_dish_price: z.number()
+  veg: z.boolean(), jain_friendly: z.boolean(), min_dish_price: z.number(),
+  menu_preview: z.array(z.object({
+    id: z.string(), name: z.string(), price: z.number(), veg_type: z.string(),
+    jain_friendly: z.boolean(), spice_level: z.number(), allergens: z.array(z.string()),
+    prep_time_minutes: z.number()
+  })).max(4)
 });
 const searchOutput = z.object({ restaurants: z.array(restaurantSchema), count: z.number() });
 const menuOutput = z.object({
@@ -127,7 +132,7 @@ function success(value: unknown) {
 export function registerTwiggyTools(server: McpServer): void {
   server.registerTool("search_restaurants", {
     title: "Search restaurants",
-    description: "Search restaurants in the user's service city. Query matches restaurant names and cuisine only. Pass every restriction the user has stated.",
+    description: "Search restaurants and return a compact, policy-filtered menu_preview of up to four dishes per result. Query can match a restaurant, cuisine, or dish name. If the requested dish appears in menu_preview, use its exact dish id and returned metadata directly with add_to_cart; do NOT call get_menu for that same dish. Call get_menu only when the requested dish is absent from the preview or the user asks to browse the full menu. The preview excludes dishes that violate saved diet, allergen, or active budget rules; add_to_cart still rechecks all rules. Pass every restriction the user has stated.",
     inputSchema: z.object({
       query: z.string().max(120).optional(), city: z.string().max(80).optional(),
       cuisine: z.string().max(80).optional(), veg_only: z.boolean().optional(),
