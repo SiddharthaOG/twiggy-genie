@@ -122,7 +122,13 @@ function errorResult(error: unknown) {
     ? error.message : code === "UNAUTHORIZED" ? "Authentication required."
     : code === "FORBIDDEN" ? "This resource is not available to this user."
     : "The tool could not complete this request.";
-  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ error: { code, message } }) }] };
+  const details = error instanceof DomainError ? error.details : undefined;
+  const errorPayload = { error: { code, message, ...(details ? { details } : {}) } };
+  return {
+    isError: true as const,
+    content: [{ type: "text" as const, text: JSON.stringify(errorPayload) }],
+    structuredContent: errorPayload
+  };
 }
 
 function success(value: unknown) {

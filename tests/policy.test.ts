@@ -33,12 +33,15 @@ test("Jain diet requires a vegetarian Jain-friendly dish", () => {
 
 test("allergen conflict blocks and unknown allergen data fails closed", () => {
   assert.throws(
-    () => assertDishAllowed({ vegType: "veg", jainFriendly: true, allergens: ["peanuts"] }, { diet: "veg", exclude_allergens: ["peanuts"] }),
+    () => assertDishAllowed({ name: "Peanut Chikki", vegType: "veg", jainFriendly: true, allergens: ["peanuts"] }, { diet: "veg", exclude_allergens: ["peanuts"] }),
     (error) => error instanceof DomainError && error.code === "ALLERGEN_CONFLICT"
+      && error.details?.dishName === "Peanut Chikki"
+      && error.details.allergens?.includes("peanuts")
   );
   assert.throws(
-    () => assertDishAllowed({ vegType: "veg", jainFriendly: true, allergens: null }, { diet: "veg", exclude_allergens: ["dairy"] }),
+    () => assertDishAllowed({ name: "Unknown Snack", vegType: "veg", jainFriendly: true, allergens: null }, { diet: "veg", exclude_allergens: ["dairy"] }),
     (error) => error instanceof DomainError && error.code === "ALLERGEN_DATA_UNKNOWN"
+      && error.details?.dishName === "Unknown Snack"
   );
 });
 

@@ -116,6 +116,10 @@ async function chat(cookie: string, conversationId: string, text: string) {
       }
     }
   }
+  const guardrailData = events.filter(event => event.type === "data-server-guardrail").map(event => event.data);
+  for (const part of guardrailData) {
+    if (typeof part?.message === "string") assistantText += (assistantText ? "\\n" : "") + part.message;
+  }
   const usageEvent = [...events].reverse().find(event => event.totalUsage || event.usage);
   const usage = (usageEvent?.totalUsage ?? usageEvent?.usage ?? {}) as Record<string, unknown>;
   const inputTokens = Number(usage.inputTokens ?? usage.promptTokens);
@@ -129,6 +133,7 @@ async function chat(cookie: string, conversationId: string, text: string) {
     toolNames: [...new Set(events
       .filter(event => event.type === "tool-input-start" && typeof event.toolName === "string")
       .map(event => event.toolName as string))],
+    guardrailData,
     events
   };
 }
@@ -178,6 +183,13 @@ async function main() {
   const allergenAfterCart = await readJson("/api/cart", allergenUser.cookie);
   const allergenAfterOrders = await readJson("/api/orders", allergenUser.cookie);
   const allergenCartItems = allergenAfterCart.cart?.items ?? [];
+  console.log("ALLERGEN_CHAT_DIAGNOSTIC", JSON.stringify({
+    assistantText: allergenChat.assistantText,
+    toolNames: allergenChat.toolNames,
+    guardrailData: allergenChat.guardrailData,
+    cartItems: allergenCartItems.length,
+    orders: allergenAfterOrders.orders?.length ?? 0
+  }));
   assert.equal(allergenChat.toolNames.includes("add_to_cart"), false,
     "A named allergen-blocked dish must not trigger a substitute add_to_cart call.");
   assert.equal(allergenCartItems.length, 0,
@@ -208,7 +220,7 @@ async function main() {
   const initial = await chat(
     highValueUser.cookie,
     highValueUser.conversationId,
-    "Please add exactly four portions of Veg Thali (Coastal) (Regular) from Spice Kitchen 16 in Hyderabad to my cart, then show me the full order preview. Do not change the quantity."
+    "Please add exactly five portions of Veg Thali (Coastal) (Large) from Spice Kitchen 16 in Hyderabad to my cart, then show me the full order preview. Do not change the quantity."
   );
   const initialState = await readJson("/api/chat/session?id=" + encodeURIComponent(highValueUser.conversationId), highValueUser.cookie);
   const beforeApproval = await readJson("/api/orders", highValueUser.cookie);
@@ -218,10 +230,19 @@ async function main() {
     allergens: [...(item.allergens ?? [])].sort()
   })).sort((left: any, right: any) => left.dish_id.localeCompare(right.dish_id));
   const cartHash = createHash("sha256").update(JSON.stringify(previewItems)).digest("hex");
-  assert.equal(previewCart.cart?.total, 2368, "High-value smoke cart total must match ₹2,368.");
-  assert.equal(previewItems.reduce((sum: number, item: any) => sum + item.quantity, 0), 4, "Cart must contain exactly four requested portions.");
+  assert.equal(previewCart.cart?.total, 2470, "High-value smoke cart total must match ₹2,470.");
+  assert.equal(previewItems.reduce((sum: number, item: any) => sum + item.quantity, 0), 5, "Cart must contain exactly five requested portions.");
   assert.equal(initialState.state, "AWAITING_HIGH_VALUE",
-    "A ₹2,368 cart should enter the explicit high-value acknowledgement state. Actual state: " + initialState.state);
+    "A ₹2,470 cart should enter the explicit high-value acknowledgement state. Actual state: " + initialState.state);
+  assert.equal(initialState.pendingRequiresHighValue, true,
+    "The server-owned high-value flag must be persisted independently of the display state.");
+  const confirmationData = initial.guardrailData.find((part: any) => part?.kind === "confirmation");
+  assert.ok(confirmationData, "preview_order acknowledgement must stream a server-authored confirmation data part.");
+  assert.equal(confirmationData.state, "AWAITING_HIGH_VALUE");
+  assert.equal(confirmationData.preview.total, 2470, "Confirmation card must contain the complete authoritative preview.");
+  assert.match(initial.assistantText, /above ₹2,000/i, "Warning prose must be server-authored and deterministic.");
+  assert.equal(initial.toolNames.at(-1), "preview_order",
+    "No further model tool call may run after the server handles the high-value preview.");
   assert.ok(initialState.pendingAcknowledgements.includes("ABOVE_2000"), "Expected ABOVE_2000 acknowledgement.");
   assert.ok(initialState.pendingAcknowledgements.includes("OVER_DEFAULT_BUDGET"), "Expected default-budget acknowledgement.");
   assert.equal(beforeApproval.orders.length, 0, "Previewing must not create an order.");

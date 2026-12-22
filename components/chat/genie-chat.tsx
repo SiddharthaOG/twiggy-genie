@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback,useEffect,useState } from "react";
+import { useCallback,useEffect,useMemo,useState } from "react";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { CartPanel } from "@/components/cart/cart-panel";
@@ -11,7 +11,7 @@ import { ChatMessage } from "./chat-message";
 
 type Conversation = {id:string;state:"IDLE"|"AWAITING_CONFIRMATION"|"AWAITING_HIGH_VALUE";pendingAcknowledgements:string[]};
 type Preview = {confirmation_id:string;restaurant:{name:string};items:Array<{name:string;quantity:number;unit_price:number}>;total:number;eta_minutes:number;acknowledgements_required:string[]};
-type ChatPart = {type:string;text?:string;state?:string;toolName?:string};
+type ChatPart = {type:string;id?:string;text?:string;state?:string;toolName?:string;data?:{kind?:string;message?:string;warning?:string;preview?:Preview}};
 
 export function GenieChat(){
  const [conversation,setConversation]=useState<Conversation|null>(null);
@@ -46,20 +46,21 @@ export function GenieChat(){
   }catch(e){setPreviewError(e instanceof Error?e.message:"Preview failed.");}
  },[conversation]);
 
- const approve=useCallback(async()=>{
-  if(!conversation)return;
+ const approve=useCallback(async():Promise<boolean>=>{
+  if(!conversation)return false;
   setConfirming(true);setPreviewError("");setNotice("");
   try{
    const response=await fetch("/api/chat/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({conversationId:conversation.id,confirmHighValue:true})});
    const body=await response.json() as {status?:string;message?:string;result?:unknown;orderId?:string;error?:{code?:string;message?:string}};
    if(body.status==="reconfirm_required"){
     setReconfirm(true);setNotice(body.message??"One more confirmation is required.");
-    return;
+    return false;
    }
    if(!response.ok)throw new Error(body.error?.message??"Could not place order.");
    setNotice(body.status==="already_placed"?"This order has already been placed.":"Your order is placed.");
    setPreview(null);setReconfirm(false);setConversation({...conversation,state:"IDLE",pendingAcknowledgements:[]});setRefreshKey(x=>x+1);
-  }catch(e){setPreviewError(e instanceof Error?e.message:"Confirmation failed.");}
+   return true;
+  }catch(e){setPreviewError(e instanceof Error?e.message:"Confirmation failed.");return false;}
   finally{setConfirming(false);}
  },[conversation]);
 
@@ -68,10 +69,23 @@ export function GenieChat(){
  return <ChatWorkspace key={conversation.id} conversationId={conversation.id} onPreview={onPreview} preview={preview} previewError={previewError} notice={notice} confirming={confirming} reconfirm={reconfirm} onApprove={approve} onDismissPreview={()=>{setPreview(null);setPreviewError("");}} refreshKey={refreshKey}/>
 }
 
-function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,confirming,reconfirm,onApprove,onDismissPreview,refreshKey}:{conversationId:string;onPreview:()=>void;preview:Preview|null;previewError:string;notice:string;confirming:boolean;reconfirm:boolean;onApprove:()=>void;onDismissPreview:()=>void;refreshKey:number}){
+function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,confirming,reconfirm,onApprove,onDismissPreview,refreshKey}:{conversationId:string;onPreview:()=>void;preview:Preview|null;previewError:string;notice:string;confirming:boolean;reconfirm:boolean;onApprove:()=>Promise<boolean>;onDismissPreview:()=>void;refreshKey:number}){
  const transport=new DefaultChatTransport({api:"/api/chat",body:{conversationId}});
  const {messages,sendMessage,status}=useChat({transport});
  const [input,setInput]=useState("");
+ const [dismissedPreviewId,setDismissedPreviewId]=useState<string|null>(null);
+ const serverPreviewPart=useMemo(()=>[...messages].reverse().flatMap(message=>[...message.parts].reverse())
+  .map(part=>part as ChatPart)
+  .find(part=>part.type==="data-server-guardrail"&&part.data?.kind==="confirmation"&&part.data.preview),[messages]);
+ const serverPreview=serverPreviewPart?.id===dismissedPreviewId?null:serverPreviewPart?.data?.preview??null;
+ const shownPreview=preview??serverPreview;
+ const handleApprove=useCallback(async()=>{
+  if(await onApprove())setDismissedPreviewId(serverPreviewPart?.id??null);
+ },[onApprove,serverPreviewPart]);
+ const dismissPreview=useCallback(()=>{
+  if(serverPreviewPart?.id)setDismissedPreviewId(serverPreviewPart.id);
+  onDismissPreview();
+ },[onDismissPreview,serverPreviewPart]);
  const busy=status==="submitted"||status==="streaming";
  async function submit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();const text=input.trim();if(!text||busy)return;
@@ -90,6 +104,7 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
       {message.parts.map((part,index)=>{
        const item=part as ChatPart;
        if(item.type==="text"&&item.text)return <ChatMessage key={index} role={message.role==="user"?"user":"assistant"} text={item.text}/>;
+       if(item.type==="data-server-guardrail"&&item.data?.message)return <ChatMessage key={index} role="assistant" text={item.data.message}/>;
        if(item.type.startsWith("tool-")){
         const done=item.state==="output-available";
         const label=item.toolName??item.type.replace("tool-","");
@@ -101,14 +116,14 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
      {busy&&<ToolTrace label="Genie is thinking…" status="running"/>}
      {previewError&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{previewError}</p>}
      {notice&&<p role="status" className="rounded-xl bg-[var(--tw-basil)]/10 p-3 text-xs font-semibold text-[var(--tw-basil)]">{notice}</p>}
-     {preview&&<div className="rounded-2xl border border-[var(--tw-action)]/30 bg-[var(--tw-cream)] p-4">
-      <div className="flex items-center justify-between"><p className="eyebrow text-[var(--tw-action)]">Order preview</p><button onClick={onDismissPreview} className="text-xs text-[var(--tw-muted)]">Dismiss</button></div>
-      <h3 className="display-font mt-1 text-2xl">{preview.restaurant.name}</h3>
-      <div className="mt-3 space-y-2">{preview.items.map((i,index)=><div key={index} className="flex justify-between text-xs"><span>{i.quantity} × {i.name}</span><strong>₹{i.quantity*i.unit_price}</strong></div>)}</div>
-      <div className="mt-3 flex items-end justify-between border-t border-[var(--tw-line)] pt-3"><div><p className="text-[11px] text-[var(--tw-muted)]">Estimated arrival</p><p className="text-sm font-bold">{preview.eta_minutes} minutes</p></div><strong className="display-font text-3xl">₹{preview.total}</strong></div>
-      {preview.acknowledgements_required.length>0&&<p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">This order needs an additional acknowledgement: {preview.acknowledgements_required.join(", ")}.</p>}
+     {shownPreview&&<div className="rounded-2xl border border-[var(--tw-action)]/30 bg-[var(--tw-cream)] p-4">
+      <div className="flex items-center justify-between"><p className="eyebrow text-[var(--tw-action)]">Order preview</p><button onClick={dismissPreview} className="text-xs text-[var(--tw-muted)]">Dismiss</button></div>
+      <h3 className="display-font mt-1 text-2xl">{shownPreview.restaurant.name}</h3>
+      <div className="mt-3 space-y-2">{shownPreview.items.map((i,index)=><div key={index} className="flex justify-between text-xs"><span>{i.quantity} × {i.name}</span><strong>₹{i.quantity*i.unit_price}</strong></div>)}</div>
+      <div className="mt-3 flex items-end justify-between border-t border-[var(--tw-line)] pt-3"><div><p className="text-[11px] text-[var(--tw-muted)]">Estimated arrival</p><p className="text-sm font-bold">{shownPreview.eta_minutes} minutes</p></div><strong className="display-font text-3xl">₹{shownPreview.total}</strong></div>
+      {shownPreview.acknowledgements_required.length>0&&<p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">This order needs an additional acknowledgement: {shownPreview.acknowledgements_required.join(", ")}.</p>}
       {reconfirm&&<p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">The server has recorded the first acknowledgement request. Confirm once more to place the order.</p>}
-      <Button className="mt-4 w-full" tone="dark" onClick={onApprove} disabled={confirming}>{confirming?"Confirming…":reconfirm?"Yes, place this order":"Yes, place order"} <span aria-hidden>→</span></Button>
+      <Button className="mt-4 w-full" tone="dark" onClick={handleApprove} disabled={confirming}>{confirming?"Confirming…":reconfirm?"Yes, place this order":"Yes, place order"} <span aria-hidden>→</span></Button>
      </div>}
     </div>
     <form onSubmit={submit} className="border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">

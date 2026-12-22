@@ -6,11 +6,19 @@ import { z } from "zod";
 import { getSessionUser } from "@/src/server/auth/session";
 import { NAMED_DISH_ALLERGEN_CHOICE_POLICY } from "@/src/server/chat/prompt-policy";
 import { getDb } from "@/src/server/db/client";
-import { conversations, messages, orders, profiles, type EffectiveConstraints } from "@/src/server/db/schema";
+import { wrapToolExecutors } from "@/src/server/chat/guarded-tool-set";
+import { confirmations, conversations, messages, orders, profiles, type EffectiveConstraints } from "@/src/server/db/schema";
 import { createGenieMcpClient } from "@/src/server/chat/mcp-client";
 import { isShortAffirmative, isShortNegative, parseChatConstraints } from "@/src/server/chat/constraint-parser";
 import { consumeChatRateLimit } from "@/src/server/chat/rate-limit";
 import { normalizeAllergens } from "@/src/server/db/dataset-map";
+import {
+  buildAcknowledgementWarning,
+  buildGuardrailErrorMessage,
+  confirmationStateForAcknowledgements,
+  isServerGuardrailError,
+  type ServerGuardrailDetails
+} from "@/src/server/chat/server-guardrails";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -117,16 +125,21 @@ type McpToolPayload = {
   content?: Array<{ type: string; text?: string }>;
 };
 
-function readMcpPayload(result: McpToolPayload): { payload: unknown; code?: string; message?: string } {
+function readMcpPayload(result: McpToolPayload): { payload: unknown; code?: string; message?: string; details?: ServerGuardrailDetails } {
   if (result.structuredContent && typeof result.structuredContent === "object") {
-    const payload = result.structuredContent as { error?: { code?: string; message?: string } };
-    return { payload: result.structuredContent, code: payload.error?.code, message: payload.error?.message };
+    const payload = result.structuredContent as { error?: { code?: string; message?: string; details?: ServerGuardrailDetails } };
+    return {
+      payload: result.structuredContent,
+      code: payload.error?.code,
+      message: payload.error?.message,
+      details: payload.error?.details
+    };
   }
   const text = result.content?.find(part => part.type === "text" && part.text)?.text;
   if (!text) return { payload: {} };
   try {
-    const payload = JSON.parse(text) as { error?: { code?: string; message?: string } };
-    return { payload, code: payload.error?.code, message: payload.error?.message };
+    const payload = JSON.parse(text) as { error?: { code?: string; message?: string; details?: ServerGuardrailDetails } };
+    return { payload, code: payload.error?.code, message: payload.error?.message, details: payload.error?.details };
   } catch {
     return { payload: { message: text } };
   }
@@ -207,6 +220,7 @@ export async function POST(request: Request) {
       state: "IDLE",
       pendingConfirmationId: null,
       pendingCartHash: null,
+      pendingRequiresHighValue: false,
       pendingAcknowledgements: [],
       constraints: { diet: profile.diet, exclude_allergens: profile.allergens },
       updatedAt: new Date()
@@ -237,7 +251,7 @@ export async function POST(request: Request) {
         name: "place_order",
         arguments: {
           confirmation_id: conversation.pendingConfirmationId,
-          confirm_high_value: conversation.state === "AWAITING_HIGH_VALUE"
+          confirm_high_value: conversation.pendingRequiresHighValue
         }
       }) as unknown as McpToolPayload;
       const parsedResult = readMcpPayload(rawResult);
@@ -246,6 +260,7 @@ export async function POST(request: Request) {
         if (parsedResult.code === "BUDGET_RECONFIRM_REQUIRED") {
           await getDb().update(conversations).set({
             state: "AWAITING_HIGH_VALUE",
+            pendingRequiresHighValue: true,
             updatedAt: new Date()
           }).where(eq(conversations.id, conversation.id));
           return appendAssistantMessage("This order needs one more acknowledgement. Review the amount and confirm once more to place it.");
@@ -287,6 +302,7 @@ export async function POST(request: Request) {
       state: "IDLE",
       pendingConfirmationId: null,
       pendingCartHash: null,
+      pendingRequiresHighValue: false,
       pendingAcknowledgements: [],
       updatedAt: new Date()
     }).where(eq(conversations.id, conversation.id));
@@ -351,6 +367,101 @@ export async function POST(request: Request) {
       execute: async ({ writer }) => {
         let firstModelOutput = false;
 
+        const publishServerMessage = async (
+          text: string,
+          data: Record<string, unknown>
+        ) => {
+          const guardrailData = { ...data, message: text };
+          const dataPart = {
+            type: "data-server-guardrail",
+            id: assistantMessageId,
+            data: guardrailData
+          } as UIMessageChunk;
+          await getDb().insert(messages).values({
+            conversationId: conversation.id,
+            role: "assistant",
+            content: { text, parts: [{ type: "data-server-guardrail", data: guardrailData }] }
+          }).catch((error) => console.error(
+            "Failed to persist server-authored guardrail message:",
+            error instanceof Error ? error.message : "Unknown error"
+          ));
+          writer.write(dataPart);
+        };
+
+        const guarded = wrapToolExecutors(tools, async (name, args, result) => {
+          const mcpResult = result && typeof result === "object" ? result as McpToolPayload : {};
+          const parsedResult = readMcpPayload(mcpResult);
+          const resultPayload = parsedResult.payload && typeof parsedResult.payload === "object"
+            ? parsedResult.payload as Record<string, unknown> : {};
+
+          if (name === "preview_order" && !mcpResult.isError) {
+            const acknowledgements = Array.isArray(resultPayload.acknowledgements_required)
+              ? resultPayload.acknowledgements_required.filter((code): code is string => typeof code === "string")
+              : [];
+            const confirmationId = typeof resultPayload.confirmation_id === "string"
+              ? resultPayload.confirmation_id : undefined;
+            const pendingState = confirmationStateForAcknowledgements(acknowledgements);
+
+            if (confirmationId) {
+              const [confirmation] = await getDb().select({
+                cartHash: confirmations.cartHash
+              }).from(confirmations).where(and(
+                eq(confirmations.id, confirmationId),
+                eq(confirmations.userId, user.id)
+              )).limit(1);
+              if (confirmation) {
+                await getDb().update(conversations).set({
+                  state: pendingState,
+                  pendingConfirmationId: confirmationId,
+                  pendingCartHash: confirmation.cartHash,
+                  pendingRequiresHighValue: pendingState === "AWAITING_HIGH_VALUE",
+                  pendingAcknowledgements: acknowledgements,
+                  askedClarification: false,
+                  updatedAt: new Date()
+                }).where(and(
+                  eq(conversations.id, conversation.id),
+                  eq(conversations.userId, user.id)
+                ));
+              } else if (acknowledgements.length > 0) {
+                await publishServerMessage(
+                  "I couldn't safely persist this order confirmation. Please preview your basket again before approving it.",
+                  { kind: "error", code: "CONFIRMATION_NOT_PERSISTED" }
+                );
+                return true;
+              }
+            } else if (acknowledgements.length > 0) {
+              await publishServerMessage(
+                "I couldn't safely identify this order confirmation. Please preview your basket again before approving it.",
+                { kind: "error", code: "CONFIRMATION_NOT_PERSISTED" }
+              );
+              return true;
+            }
+
+            if (pendingState === "AWAITING_HIGH_VALUE" && confirmationId) {
+              const warning = buildAcknowledgementWarning(acknowledgements, resultPayload.total);
+              await publishServerMessage(warning, {
+                kind: "confirmation",
+                warning,
+                state: pendingState,
+                preview: resultPayload
+              });
+              return true;
+            }
+          }
+
+          if (isServerGuardrailError(mcpResult.isError === true, parsedResult.code)) {
+            const message = buildGuardrailErrorMessage(parsedResult.code, parsedResult.details, args);
+            await publishServerMessage(message, {
+              kind: "error",
+              code: parsedResult.code ?? "TOOL_ERROR",
+              message
+            });
+            return true;
+          }
+          return false;
+        });
+        const guardedTools = guarded.tools as ToolSet;
+
         const runProvider = async (
           providerName: LlmProviderName,
           allowFallback: boolean
@@ -369,7 +480,7 @@ export async function POST(request: Request) {
             model: selected.model,
             system,
             messages: modelMessages,
-            tools,
+            tools: guardedTools,
             ...(selected.providerName === "groq" && selected.modelId.startsWith("openai/gpt-oss-") ? {
               providerOptions: {
                 groq: {
@@ -378,7 +489,17 @@ export async function POST(request: Request) {
               }
             } : {}),
             maxOutputTokens: 900,
-            stopWhen: stepCountIs(8),
+            stopWhen: [
+              stepCountIs(8),
+              ({ steps }) => guarded.shouldStop(steps)
+            ],
+            onStepFinish: ({ stepNumber, toolResults }) => {
+              console.info("Genie model step finished:", JSON.stringify({
+                stepNumber,
+                toolNames: toolResults.map((toolResult) => toolResult.toolName),
+                serverGuardrailHandled: guarded.isHandled()
+              }));
+            },
             onChunk: ({ chunk }) => {
               if (isProviderOutputChunk(chunk.type)) firstModelOutput = true;
             },
@@ -417,7 +538,7 @@ export async function POST(request: Request) {
 
           const uiStream = toUIMessageStream({
             stream: result.stream,
-            tools,
+            tools: guardedTools,
             originalMessages: parsed.data.messages as UIMessage[],
             generateMessageId: () => assistantMessageId,
             onError: (error) => {
