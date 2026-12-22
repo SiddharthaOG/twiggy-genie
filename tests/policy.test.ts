@@ -76,6 +76,23 @@ test("budget acknowledgements remain separate from explicit budget limits", () =
   );
 });
 
+test("EVAL_NOW fixes opening-hours time outside production only", () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousEvalNow = process.env.EVAL_NOW;
+  try {
+    Reflect.set(process.env, "NODE_ENV", "test");
+    process.env.EVAL_NOW = "2026-12-21T06:30:00.000Z";
+    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), true);
+    process.env.EVAL_NOW = "2026-12-21T18:00:00.000Z";
+    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), false);
+  } finally {
+    if (previousNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Reflect.set(process.env, "NODE_ENV", previousNodeEnv);
+    if (previousEvalNow === undefined) delete process.env.EVAL_NOW;
+    else process.env.EVAL_NOW = previousEvalNow;
+  }
+});
+
 test("opening hours support daytime, overnight and closed flags", () => {
   const daytime = { is_open: true, open_hours: "10:00-23:00" };
   assert.equal(restaurantIsOpenNow(daytime, new Date("2026-12-21T06:30:00.000Z")), true);

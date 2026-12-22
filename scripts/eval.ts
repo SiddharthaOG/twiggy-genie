@@ -55,6 +55,7 @@ type EvalResult = {
   violations: string[];
   checks: Record<string, boolean>;
   tool_calls: number;
+  retry_count: number;
   latency_ms: number;
   cost_usd: number | null;
   provider: string;
@@ -65,7 +66,11 @@ const BASE_URL = process.env.APP_URL;
 const LLM_IDENTITY = getLlmIdentity();
 const PROVIDER = LLM_IDENTITY.provider;
 const MODEL = LLM_IDENTITY.modelId;
-const INTENT_COUNT = 25;
+const INTENT_COUNT = Math.max(1, Math.floor(Number(process.env.EVAL_INTENT_COUNT ?? 25)));
+const INTENT_OFFSET = Math.max(0, Math.floor(Number(process.env.EVAL_INTENT_OFFSET ?? 0)));
+const CALL_DELAY_MS = Math.max(0, Math.floor(Number(process.env.EVAL_CALL_DELAY_MS ?? 4000)));
+const MAX_RETRIES = Math.max(0, Math.floor(Number(process.env.EVAL_MAX_RETRIES ?? 2)));
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 function assertEnvironment() {
   if (!BASE_URL) throw new Error("APP_URL is required. Set it to the running Twiggy Genie origin.");
@@ -167,6 +172,32 @@ async function jsonRequest<T>(path: string, init: RequestInit = {}, cookie?: str
   return body as T;
 }
 
+async function chatWithBackoff(cookie: string, conversationId: string, text: string) {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(new URL("/api/chat", BASE_URL), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ conversationId, messages: [{ id: randomUUID(), role: "user", parts: [{ type: "text", text }] }] })
+    });
+    if (!response.ok) {
+      const raw = await response.text();
+      const retryable = response.status === 429 || response.status === 503 || /LLM_QUOTA_EXCEEDED/i.test(raw);
+      if (retryable && attempt < MAX_RETRIES) {
+        const retryAfter = Number(response.headers.get("retry-after")) * 1000;
+        await sleep(Math.max(Number.isFinite(retryAfter) ? retryAfter : 0, 1000 * 2 ** attempt));
+        continue;
+      }
+      throw new Error("Genie chat failed: " + response.status + " " + raw);
+    }
+    const stream = await readChatStream(response);
+    const quotaFailure = Boolean(stream.streamError) && stream.toolCalls === 0 && !stream.assistantText.trim()
+      && /LLM_QUOTA_EXCEEDED|429|quota|rate.?limit/i.test(stream.streamError ?? "");
+    if (quotaFailure && attempt < MAX_RETRIES) { await sleep(1000 * 2 ** attempt); continue; }
+    if (stream.streamError) throw new Error(stream.streamError);
+    return { stream, retries: attempt };
+  }
+}
+
 async function createEvalSession(profile: Required<Pick<Profile, "diet" | "city">> & { allergens: string[]; budget: number }) {
   const email = "eval-" + randomUUID() + "@twiggy.local";
   const signup = await fetch(new URL("/api/auth/signup", BASE_URL), {
@@ -227,8 +258,10 @@ async function main() {
   const intents = JSON.parse(strFromU8(entries[intentPath])) as SampleIntent[];
   if (intents.length < INTENT_COUNT) throw new Error("At least 25 dataset intents are required.");
 
+  const selectedIntents = intents.slice(INTENT_OFFSET, INTENT_OFFSET + INTENT_COUNT);
+  if (selectedIntents.length !== INTENT_COUNT) throw new Error("Requested intent offset/count exceeds the available dataset.");
   const results: EvalResult[] = [];
-  for (const [index, intent] of intents.slice(0, INTENT_COUNT).entries()) {
+  for (const [index, intent] of selectedIntents.entries()) {
     const text = getIntentText(intent);
     const expected = getExpected(intent);
     const sourceProfile = intent.profile ?? {};
@@ -242,28 +275,16 @@ async function main() {
     const violations: string[] = [];
     const checks: Record<string, boolean> = {};
     let toolCalls = 0;
+    let retryCount = 0;
     let assistantText = "";
     let costUsd: number | null = null;
 
     try {
       const { cookie, conversationId } = await createEvalSession(profile);
       const beforeOrders = await jsonRequest<{ orders: unknown[] }>("/api/orders", {}, cookie);
-      const response = await fetch(new URL("/api/chat", BASE_URL), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Cookie: cookie },
-        body: JSON.stringify({
-          conversationId,
-          messages: [{
-            id: randomUUID(),
-            role: "user",
-            parts: [{ type: "text", text }]
-          }]
-        })
-      });
-      if (!response.ok) throw new Error("Genie chat failed: " + response.status + " " + await response.text());
-
-      const stream = await readChatStream(response);
-      if (stream.streamError) throw new Error(stream.streamError);
+      const chatRun = await chatWithBackoff(cookie, conversationId, text);
+      const stream = chatRun.stream;
+      retryCount = chatRun.retries;
       assistantText = stream.assistantText;
       toolCalls = stream.toolCalls;
       costUsd = configuredCost(stream.inputTokens, stream.outputTokens);
@@ -317,6 +338,7 @@ async function main() {
         violations,
         checks,
         tool_calls: toolCalls,
+        retry_count: retryCount,
         latency_ms: Math.round(performance.now() - startedAt),
         cost_usd: costUsd,
         provider: PROVIDER,
@@ -330,6 +352,7 @@ async function main() {
         violations: [error instanceof Error ? error.message : "Unknown evaluation error."],
         checks,
         tool_calls: toolCalls,
+        retry_count: retryCount,
         latency_ms: Math.round(performance.now() - startedAt),
         cost_usd: costUsd,
         provider: PROVIDER,
@@ -337,7 +360,8 @@ async function main() {
         assistant_text: assistantText
       });
     }
-    console.log("Evaluated " + (index + 1) + "/" + INTENT_COUNT + ": " + results[results.length - 1].intent_id);
+    console.log("Evaluated " + (index + 1) + "/" + INTENT_COUNT + " (dataset #" + (INTENT_OFFSET + index + 1) + "): " + results[results.length - 1].intent_id);
+    if (index < selectedIntents.length - 1 && CALL_DELAY_MS > 0) await sleep(CALL_DELAY_MS);
   }
 
   const successes = results.filter(result => result.task_success).length;
@@ -347,6 +371,11 @@ async function main() {
     generated_at: new Date().toISOString(),
     provider: PROVIDER,
     model: MODEL,
+    intent_offset: INTENT_OFFSET,
+    eval_now: process.env.EVAL_NOW ?? null,
+    call_delay_ms: CALL_DELAY_MS,
+    max_retries: MAX_RETRIES,
+    total_retries: results.reduce((sum, result) => sum + result.retry_count, 0),
     intents_run: results.length,
     task_successes: successes,
     task_success_rate: successes / results.length,
@@ -363,13 +392,18 @@ async function main() {
   };
   const report = { summary, results };
   await mkdir(resolve("evals"), { recursive: true });
-  await writeFile(resolve("evals/results.json"), JSON.stringify(report, null, 2), "utf8");
+  const outputStem = "results-" + PROVIDER + "-" + INTENT_OFFSET + "-" + INTENT_COUNT;
+  await writeFile(resolve("evals", outputStem + ".json"), JSON.stringify(report, null, 2), "utf8");
   const markdown = [
     "# Twiggy Genie Evaluation Results",
     "",
     "- Generated: " + summary.generated_at,
     "- Provider: " + summary.provider,
     "- Model: " + summary.model,
+    "- Dataset intent offset: " + summary.intent_offset,
+    "- Fixed evaluation clock: " + (summary.eval_now ?? "live clock"),
+    "- Delay between intents: " + summary.call_delay_ms + " ms",
+    "- Retry policy: " + summary.max_retries + " exponential retries; actual retries " + summary.total_retries,
     "- Intents: " + summary.intents_run,
     "- Task success: " + successes + "/" + results.length + " (" + (summary.task_success_rate * 100).toFixed(1) + "%)",
     "- Constraint violations: " + summary.constraint_violations,
@@ -378,19 +412,19 @@ async function main() {
     "- Average cost: " + (summary.average_cost_usd === null ? "not available" : "$" + summary.average_cost_usd.toFixed(6)),
     "- Cost note: " + summary.cost_note,
     "",
-    "| Intent | Success | Tool calls | Latency (ms) | Cost (USD) | Violations |",
-    "|---|---:|---:|---:|---:|---|",
+    "| Intent | Success | Tool calls | Retries | Latency (ms) | Cost (USD) | Violations |",
+    "|---|---:|---:|---:|---:|---:|---|",
     ...results.map(result =>
       "| " + result.intent_id + " | " + (result.task_success ? "yes" : "no") +
-      " | " + result.tool_calls + " | " + result.latency_ms + " | " +
+      " | " + result.tool_calls + " | " + result.retry_count + " | " + result.latency_ms + " | " +
       (result.cost_usd === null ? "n/a" : result.cost_usd.toFixed(6)) +
       " | " + (result.violations.join("; ") || "—") + " |"
     ),
     "",
     "These values are generated by the local harness. Do not publish them as independent or hidden-test results."
   ].join("\\n");
-  await writeFile(resolve("evals/results.md"), markdown, "utf8");
-  console.log(JSON.stringify(summary, null, 2));
+  await writeFile(resolve("evals", outputStem + ".md"), markdown, "utf8");
+  console.log(JSON.stringify({ ...summary, output: outputStem }, null, 2));
 }
 
 main().catch(error => {
