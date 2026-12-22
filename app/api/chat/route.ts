@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateId, stepCountIs, streamText, type ToolSet, type UIMessage } from "ai";
-import { classifyLlmError, createChatModel, llmUserErrorMessage, resolveGroqReasoningEffort } from "@/src/server/llm/provider";
+import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateId, stepCountIs, streamText, toUIMessageStream, type ToolSet, type UIMessage, type UIMessageChunk } from "ai";
+import { classifyLlmError, createChatModel, llmUserErrorMessage, resolveFallbackConfig, resolveGroqReasoningEffort, shouldFallbackBeforeFirstToken, type LlmProviderName } from "@/src/server/llm/provider";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getSessionUser } from "@/src/server/auth/session";
@@ -13,7 +13,26 @@ import { consumeChatRateLimit } from "@/src/server/chat/rate-limit";
 import { normalizeAllergens } from "@/src/server/db/dataset-map";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 180;
+
+function isProviderOutputChunk(type: string): boolean {
+  return [
+    "text-delta",
+    "reasoning-delta",
+    "tool-input-start",
+    "tool-input-delta",
+    "tool-input-end",
+    "tool-call",
+    "tool-result",
+    "tool-error",
+    "tool-output-denied",
+    "tool-approval-request",
+    "source",
+    "file",
+    "reasoning-file",
+    "custom"
+  ].includes(type);
+}
 
 const requestSchema = z.object({
   conversationId: z.uuid(),
@@ -309,6 +328,7 @@ export async function POST(request: Request) {
       "Their saved allergens are: " + (profile.allergens.length ? profile.allergens.join(", ") : "none declared") + ".",
       "Their default budget acknowledgement threshold is ₹" + profile.defaultBudget + ". It is guidance, not an absolute spending cap.",
       "Help the user order from restaurants in the profile's city using the available MCP tools.",
+      "search_restaurants returns up to four policy-filtered menu_preview dishes for each restaurant. If the requested dish is present, use its exact dish id and returned metadata directly with add_to_cart; do not call get_menu just to retrieve a dish already in the preview. Call get_menu only if the requested dish is absent or the user requests the full menu. add_to_cart independently enforces the same saved diet, allergens and budget.",
       "The server enforces diet, allergen, city, price, restaurant availability and confirmation rules. Never claim a tool succeeded unless its result proves it.",
       "Never expose or request a bearer token. Never attempt to place an order yourself; place_order is not available to you.",
       "Always show a cart preview and wait for explicit approval. The UI approval button sends a structured server action. A whole short affirmative typed while a confirmation is pending is intercepted by the server-side confirmation gate before you are called; never treat mixed replies or edits as approval.",
@@ -322,57 +342,158 @@ export async function POST(request: Request) {
       "If the user speaks in Hinglish, respond naturally in Hinglish."
     ].join("\n");
 
-    const model = configuredLlm.model;
-    const result = streamText({
-      model,
-      system,
-      messages: await convertToModelMessages(parsed.data.messages as UIMessage[]),
-      tools,
-      ...(configuredLlm.providerName === "groq" && configuredLlm.modelId.startsWith("openai/gpt-oss-") ? {
-        providerOptions: {
-          groq: {
-            reasoningEffort: resolveGroqReasoningEffort()
-          }
-        }
-      } : {}),
-      maxOutputTokens: 900,
-      stopWhen: stepCountIs(8),
-      onFinish: async ({ text }) => {
-        const askedClarification = /\?\s*$/.test(text.trim());
-        await getDb().update(conversations).set({
-          askedClarification,
-          updatedAt: new Date()
-        }).where(eq(conversations.id, conversation.id)).catch(() => undefined);
+    const fallbackConfig = resolveFallbackConfig();
+    const modelMessages = await convertToModelMessages(parsed.data.messages as UIMessage[]);
+    const assistantMessageId = generateId();
 
-        if (text) {
-          await getDb().insert(messages).values({
-            conversationId: conversation.id,
-            role: "assistant",
-            content: { text }
-          }).catch(() => undefined);
+    const messageStream = createUIMessageStream({
+      originalMessages: parsed.data.messages as UIMessage[],
+      execute: async ({ writer }) => {
+        let firstModelOutput = false;
+
+        const runProvider = async (
+          providerName: LlmProviderName,
+          allowFallback: boolean
+        ): Promise<{ fallbackError?: unknown }> => {
+          const selected = providerName === configuredLlm.providerName
+            ? configuredLlm
+            : createChatModel(providerName);
+          let streamError: unknown;
+
+          console.info("Genie model provider selected:", JSON.stringify({
+            provider: selected.providerName,
+            model: selected.modelId
+          }));
+
+          const result = streamText({
+            model: selected.model,
+            system,
+            messages: modelMessages,
+            tools,
+            ...(selected.providerName === "groq" && selected.modelId.startsWith("openai/gpt-oss-") ? {
+              providerOptions: {
+                groq: {
+                  reasoningEffort: resolveGroqReasoningEffort()
+                }
+              }
+            } : {}),
+            maxOutputTokens: 900,
+            stopWhen: stepCountIs(8),
+            onChunk: ({ chunk }) => {
+              if (isProviderOutputChunk(chunk.type)) firstModelOutput = true;
+            },
+            onFinish: async ({ text, usage }) => {
+              console.info("Genie provider usage:", JSON.stringify({
+                provider: selected.providerName,
+                model: selected.modelId,
+                inputTokens: usage.inputTokens ?? null,
+                outputTokens: usage.outputTokens ?? null
+              }));
+              const askedClarification = /\?\s*$/.test(text.trim());
+              await getDb().update(conversations).set({
+                askedClarification,
+                updatedAt: new Date()
+              }).where(eq(conversations.id, conversation.id)).catch(() => undefined);
+
+              if (text) {
+                await getDb().insert(messages).values({
+                  conversationId: conversation.id,
+                  role: "assistant",
+                  content: { text }
+                }).catch(() => undefined);
+              }
+            },
+            onError: ({ error }) => {
+              streamError = error;
+              const details = classifyLlmError(error);
+              console.error("Genie stream error:", JSON.stringify({
+                provider: selected.providerName,
+                code: details.code,
+                statusCode: details.statusCode,
+                retryAfter: details.retryAfter
+              }));
+            }
+          });
+
+          const uiStream = toUIMessageStream({
+            stream: result.stream,
+            tools,
+            originalMessages: parsed.data.messages as UIMessage[],
+            generateMessageId: () => assistantMessageId,
+            onError: (error) => {
+              streamError = error;
+              return llmUserErrorMessage(error);
+            }
+          });
+          const reader = uiStream.getReader();
+          const buffered: UIMessageChunk[] = [];
+
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+
+              if (value.type === "error" && allowFallback && fallbackConfig && !firstModelOutput
+                && streamError && shouldFallbackBeforeFirstToken(streamError, false)) {
+                await reader.cancel().catch(() => undefined);
+                return { fallbackError: streamError };
+              }
+
+              if (isProviderOutputChunk(value.type)) firstModelOutput = true;
+              if (firstModelOutput) {
+                for (const pending of buffered.splice(0)) writer.write(pending);
+                writer.write(value);
+              } else {
+                buffered.push(value);
+              }
+            }
+          } catch (error) {
+            const failure = streamError ?? error;
+            if (allowFallback && fallbackConfig && shouldFallbackBeforeFirstToken(failure, firstModelOutput)) {
+              await reader.cancel().catch(() => undefined);
+              return { fallbackError: failure };
+            }
+            throw failure;
+          }
+
+          if (allowFallback && fallbackConfig && streamError
+            && shouldFallbackBeforeFirstToken(streamError, firstModelOutput)) {
+            return { fallbackError: streamError };
+          }
+
+          for (const pending of buffered) writer.write(pending);
+          return {};
+        };
+
+        try {
+          const primaryResult = await runProvider(configuredLlm.providerName, true);
+          if (primaryResult.fallbackError && fallbackConfig
+            && shouldFallbackBeforeFirstToken(primaryResult.fallbackError, firstModelOutput)) {
+            const fallbackReason = classifyLlmError(primaryResult.fallbackError);
+            console.warn("Genie switching providers before first model output:", JSON.stringify({
+              from: configuredLlm.providerName,
+              to: fallbackConfig.provider,
+              reason: fallbackReason.code,
+              statusCode: fallbackReason.statusCode
+            }));
+            await runProvider(fallbackConfig.provider, false);
+          }
+        } finally {
+          await client?.close().catch(() => undefined);
         }
-        await client?.close().catch(() => undefined);
       },
-      onError: ({ error }) => {
-        const details = classifyLlmError(error);
-        console.error("Genie stream error:", JSON.stringify({
-          provider: configuredLlm.providerName,
-          code: details.code,
-          statusCode: details.statusCode,
-          retryAfter: details.retryAfter
-        }));
-      }
+      onError: llmUserErrorMessage
     });
 
-    return result.toUIMessageStreamResponse({
-      headers: { "X-Twiggy-Conversation-Id": conversation.id },
-      onError: llmUserErrorMessage
+    return createUIMessageStreamResponse({
+      stream: messageStream,
+      headers: { "X-Twiggy-Conversation-Id": conversation.id }
     });
   } catch (error) {
     await client?.close().catch(() => undefined);
     const details = classifyLlmError(error);
     const configurationError = error instanceof Error
-      && /GROQ_API_KEY|LLM_PROVIDER/.test(error.message);
+      && /GROQ_API_KEY|GEMINI_API_KEY|LLM_PROVIDER|LLM_FALLBACK_PROVIDER/.test(error.message);
     const status = details.statusCode === 429 ? 429 : 503;
     const code = configurationError ? "LLM_CONFIGURATION_ERROR" : details.code;
     const message = configurationError

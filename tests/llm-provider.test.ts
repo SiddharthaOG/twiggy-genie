@@ -2,43 +2,110 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   classifyLlmError,
+  DEFAULT_GEMINI_MODEL,
+  DEFAULT_GROQ_MODEL,
   getLlmIdentity,
+  GROQ_API_BASE_URL,
+  resolveFallbackConfig,
   resolveGroqReasoningEffort,
-  resolveLlmConfig
+  resolveLlmConfig,
+  shouldFallbackBeforeFirstToken
 } from "../src/server/llm/provider";
 
-test("Groq uses GROQ_API_KEY, its dedicated adapter endpoint, and the configured model", () => {
+test("Groq uses GROQ_API_KEY and the configured model", () => {
   const config = resolveLlmConfig({
     LLM_PROVIDER: "groq",
-    LLM_MODEL: "openai/gpt-oss-120b",
+    LLM_MODEL: DEFAULT_GROQ_MODEL,
     GROQ_API_KEY: "groq-test-key"
   });
 
   assert.equal(config.provider, "groq");
   assert.equal(config.apiKey, "groq-test-key");
-  assert.equal(config.baseURL, "https://api.groq.com/openai/v1");
-  assert.equal(config.modelId, "openai/gpt-oss-120b");
+  assert.equal(config.modelId, DEFAULT_GROQ_MODEL);
+  assert.equal(GROQ_API_BASE_URL, "https://api.groq.com/openai/v1");
 });
 
-test("Groq is the default provider and default model", () => {
+test("Groq is the default provider and model", () => {
   const config = resolveLlmConfig({ GROQ_API_KEY: "groq-test-key" });
 
   assert.equal(config.provider, "groq");
-  assert.equal(config.modelId, "openai/gpt-oss-120b");
+  assert.equal(config.modelId, DEFAULT_GROQ_MODEL);
+});
+
+test("Gemini uses GEMINI_API_KEY and ignores the Groq LLM_MODEL default", () => {
+  const env = {
+    LLM_PROVIDER: "gemini",
+    LLM_MODEL: DEFAULT_GROQ_MODEL,
+    GEMINI_API_KEY: "gemini-test-key"
+  };
+  const config = resolveLlmConfig(env);
+
+  assert.equal(config.provider, "gemini");
+  assert.equal(config.apiKey, "gemini-test-key");
+  assert.equal(config.modelId, DEFAULT_GEMINI_MODEL);
+  assert.deepEqual(getLlmIdentity(env), { provider: "gemini", modelId: DEFAULT_GEMINI_MODEL });
+});
+
+test("Groq fallback resolves Gemini independently from the primary model", () => {
+  const config = resolveFallbackConfig({
+    LLM_PROVIDER: "groq",
+    LLM_MODEL: DEFAULT_GROQ_MODEL,
+    GROQ_API_KEY: "groq-test-key",
+    LLM_FALLBACK_ENABLED: "true",
+    LLM_FALLBACK_PROVIDER: "gemini",
+    GEMINI_API_KEY: "gemini-test-key",
+    GEMINI_MODEL: "gemini-4-hydrogen"
+  });
+
+  assert.equal(config?.provider, "gemini");
+  assert.equal(config?.modelId, "gemini-4-hydrogen");
+});
+
+test("fallback is disabled unless explicitly enabled", () => {
+  assert.equal(resolveFallbackConfig({ LLM_PROVIDER: "groq", GROQ_API_KEY: "groq-test-key" }), null);
 });
 
 test("unsupported provider values fail closed", () => {
   assert.throws(
     () => resolveLlmConfig({ LLM_PROVIDER: "mistral", GROQ_API_KEY: "groq-test-key" }),
-    /Expected "groq"/
+    /Expected "groq" or "gemini"/
   );
 });
 
-test("missing Groq credentials fail clearly without silent provider fallback", () => {
+test("missing provider credentials fail clearly", () => {
   assert.throws(
     () => resolveLlmConfig({ LLM_PROVIDER: "groq", GROQ_API_KEY: "" }),
     /GROQ_API_KEY is required/
   );
+  assert.throws(
+    () => resolveLlmConfig({ LLM_PROVIDER: "gemini", GEMINI_API_KEY: "" }),
+    /GEMINI_API_KEY is required/
+  );
+});
+
+test("Gemini fallback requires its key when enabled", () => {
+  assert.throws(
+    () => resolveFallbackConfig({ LLM_PROVIDER: "groq", GROQ_API_KEY: "groq-test-key", LLM_FALLBACK_ENABLED: "true" }),
+    /GEMINI_API_KEY is required/
+  );
+});
+
+test("fallback is allowed only for a Groq 429, 5xx, or timeout before the first token", () => {
+  const env = {
+    LLM_PROVIDER: "groq",
+    LLM_FALLBACK_ENABLED: "true",
+    LLM_FALLBACK_PROVIDER: "gemini"
+  };
+
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, env), true);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 503 }, false, env), true);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 599 }, false, env), true);
+  assert.equal(shouldFallbackBeforeFirstToken({ name: "TimeoutError", message: "Request timed out" }, false, env), true);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 400 }, false, env), false);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, true, env), false);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_FALLBACK_ENABLED: "false" }), false);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_PROVIDER: "gemini" }), false);
+  assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_FALLBACK_PROVIDER: "groq" }), false);
 });
 
 test("Groq GPT-OSS defaults to low reasoning effort and validates overrides", () => {
