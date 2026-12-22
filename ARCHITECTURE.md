@@ -48,11 +48,11 @@ See `src/server/db/dataset-map.ts`. Original dataset IDs are preserved. Descript
 
 - Hosting plan: Vercel Hobby. Project `twiggy-genie` is linked to `SiddharthaOG/twiggy-genie`; preview-only runtime variables are provisioned. Preview deployments remain protected by Vercel Authentication (team access). No production deployment has been created.
 - Fluid Compute: the project update setting `resourceConfig.fluid = true` was accepted by Vercel; the project-read API does not return this field, so effective deployment verification remains pending. New Vercel projects default to Fluid Compute. Vercel's current Hobby limit with Fluid Compute is **300 seconds maximum** for Node.js functions. The platform default is also 300 seconds.
-- Function region: `sin1` (Singapore), matching the Neon `ap-southeast-1` database region. Hobby allows one function region; this is set in `vercel.json` and the project setting. The first queued preview still reports its initial `iad1` region; the redeployment after this change must confirm `sin1`.
+- Function region: `sin1` (Singapore), matching the Neon `ap-southeast-1` database region. Hobby allows one function region; this is set in `vercel.json` and the project setting. The successful preview deployment reports `regions: ["sin1"]`; the build itself ran in `iad1`, which is the build region, not the function region.
 - `/api/chat` currently sets `maxDuration = 90` seconds. This replaces the provisional 180-second setting and remains below the verified Hobby/Fluid ceiling.
 - Observed successful Gemini high-value preview sample: **42.0 seconds** end-to-end (one sample only; not a statistically valid p95). This leaves 48.0 seconds / **2.14x** headroom relative to that sample, not a p95 guarantee.
 - A separate current-turn allergen refusal completed in 38.1 seconds. A subsequent high-value attempt was interrupted by `LLM_QUOTA_EXCEEDED` and intermittent Neon `EACCES`; it is excluded from successful latency samples.
-- The p50/p95 target remains **30 seconds or less**. Do not claim it is met until at least three comparable post-fix trials are collected; 25-intent evaluation is also pending. Preview deployment verification is pending.
+- Preview deployment `dpl_JAU2wqGHBALqwyvg4BFy5AGgRzzt` from commit `9cc5700` reached `READY`. The homepage returned HTTP 200; the unauthenticated `/api/chat/session` endpoint returned HTTP 401 `UNAUTHORIZED`, confirming the application auth guard is active. Interactive sign-up/chat/order smoke behind Vercel Authentication remains pending.\n- The p50/p95 target remains **30 seconds or less**. Do not claim it is met until at least three comparable post-fix trials are collected; 25-intent evaluation is also pending.
 
 
 
