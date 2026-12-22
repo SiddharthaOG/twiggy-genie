@@ -62,3 +62,12 @@ A fresh Gemini attempt reached a first model step of **19.88s**, calling search_
 ### Current interpretation
 
 The current successful allergen run has a 38.1s wall-clock, while the earlier successful high-value preview sample remains 42.02s. Neither is a p95. The target of 30 seconds or less is **not demonstrated**. The latest failed high-value attempt also shows provider quota can dominate perceived reliability independently of the server-owned confirmation state machine.
+
+
+## Latency Round 2 preparation ? 22 December 2026
+
+The 38.1s allergen refusal is dominated by four model steps: 10.10s, 9.30s, 7.56s and 7.38s. The largest tool subtotal is 3.48s for the first search; the later get_menu and second search add 2.15s and 2.67s. The 42.02s high-value preview is dominated by its final 21.18s model step, followed by 10.44s and 6.54s; preview_order itself took 3.39s and server guardrail persistence took 0.80s.
+
+Preparation changes are now local: Gemini thinking level minimal; view_cart removed only from Genie's model toolset; compatible search menu previews are used directly; system prompt source reduced to 58.2% and aggregate tool descriptions to 49.3% of their prior sizes; profile, conversation and active-cart pre-work runs concurrently. Groq GPT-OSS 120B remains at low because its SDK model catalogue marks reasoning as always and maps none to lowest effort, not off.
+
+These are code changes, not benchmark results. No post-change provider generation was attempted while the previous quota state was exhausted. Fresh-quota 3-trial comparisons, GPT-OSS 20B guardrail retest and defensible p50/p95 remain pending for 23 December morning IST. Keep maxDuration at 90 seconds until p95 ? 1.5 can be calculated from comparable samples.

@@ -36,6 +36,16 @@ Status is derived from `placed_at` and `cancelled_at` using configurable thresho
 
 An explicit order max_total is a hard limit. Exceeding it returns `BUDGET_EXCEEDED`. Exceeding the profile default without an explicit order cap requires `OVER_DEFAULT_BUDGET`; totals above ₹2,000 require `ABOVE_2000`. First placement attempt returns `BUDGET_RECONFIRM_REQUIRED` and records the prompt. A subsequent explicit confirmation is required. High-value acknowledgement never overrides an explicit budget.
 
+
+- Gemini 4 Hydrogen uses providerOptions.google.thinkingConfig.thinkingLevel = "minimal" (installed @ai-sdk/google 4.0.148). Groq GPT-OSS 120B remains at reasoningEffort = "low": the installed Groq SDK exposes "none", but its model catalogue marks GPT-OSS 120B reasoning as "always", so "none" maps to the lowest effort rather than disabling reasoning; no supported lower-than-low/off setting exists for this model.
+
+## Database connection resilience
+
+- The application uses the interactive postgres driver through Drizzle (src/server/db/client.ts). There are no neon-http imports in application or evaluation source.
+- Confirmation creation/consumption, place_order, cart mutations, and evaluation writes remain on the interactive driver. No stateless HTTP driver is used for transaction-sensitive or evaluation-write paths.
+- The agent loop retries only read-only database operations for transient connection/socket errors (EACCES, ECONNRESET, ECONNREFUSED, ETIMEDOUT, EPIPE, and PostgreSQL connection shutdown codes), with at most three attempts and 100/200ms backoff. Mutations and confirmation/order transactions are deliberately not retried to avoid duplicate side effects.
+- Profile, conversation constraints/state, and active cart are fetched concurrently before the first model call. The active cart snapshot is supplied as server-authored context; view_cart remains registered on /mcp for external clients but is omitted from Genie's model-visible toolset.
+
 ## Transactions
 
 Use the `postgres` driver with Drizzle interactive transactions for row locks and atomic confirmation consumption. `neon-http` is not used for this flow because it cannot provide the required interactive row-locking transaction contract.
@@ -46,13 +56,14 @@ See `src/server/db/dataset-map.ts`. Original dataset IDs are preserved. Descript
 
 ## Vercel runtime and latency budget
 
-- Hosting plan: Vercel Hobby. Project `twiggy-genie` is linked to `SiddharthaOG/twiggy-genie`; preview-only runtime variables are provisioned. Preview deployments remain protected by Vercel Authentication (team access). No production deployment has been created.
+- Hosting plan: Vercel Hobby. Project twiggy-genie is linked to SiddharthaOG/twiggy-genie. Runtime variables currently target Preview only; Vercel reports zero hidden production environment variables. An existing production-target deployment from feat/llm-providers commit c70d28a is present at twiggy-genie-siddharthaog.vercel.app (region iad1); its homepage returns HTTP 200 and unauthenticated /api/chat/session returns HTTP 401. This deployment is not the release candidate and must remain unchanged until Phase 9.
 - Fluid Compute: the project update setting `resourceConfig.fluid = true` was accepted by Vercel; the project-read API does not return this field, so effective deployment verification remains pending. New Vercel projects default to Fluid Compute. Vercel's current Hobby limit with Fluid Compute is **300 seconds maximum** for Node.js functions. The platform default is also 300 seconds.
 - Function region: `sin1` (Singapore), matching the Neon `ap-southeast-1` database region. Hobby allows one function region; this is set in `vercel.json` and the project setting. The successful preview deployment reports `regions: ["sin1"]`; the build itself ran in `iad1`, which is the build region, not the function region.
-- `/api/chat` currently sets `maxDuration = 90` seconds. This replaces the provisional 180-second setting and remains below the verified Hobby/Fluid ceiling.
+- /api/chat currently sets maxDuration = 90 seconds. Keep this unchanged until comparable post-optimization p95 data exists; any future value must be at least p95 × 1.5 and no more than the verified 300-second Hobby/Fluid ceiling.
 - Observed successful Gemini high-value preview sample: **42.0 seconds** end-to-end (one sample only; not a statistically valid p95). This leaves 48.0 seconds / **2.14x** headroom relative to that sample, not a p95 guarantee.
 - A separate current-turn allergen refusal completed in 38.1 seconds. A subsequent high-value attempt was interrupted by `LLM_QUOTA_EXCEEDED` and intermittent Neon `EACCES`; it is excluded from successful latency samples.
-- Preview deployment `dpl_JAU2wqGHBALqwyvg4BFy5AGgRzzt` from commit `9cc5700` reached `READY`. The homepage returned HTTP 200; the unauthenticated `/api/chat/session` endpoint returned HTTP 401 `UNAUTHORIZED`, confirming the application auth guard is active. Interactive sign-up/chat/order smoke behind Vercel Authentication remains pending.\n- The p50/p95 target remains **30 seconds or less**. Do not claim it is met until at least three comparable post-fix trials are collected; 25-intent evaluation is also pending.
+- Latest preview deployment dpl_AW87Cc861obgzhLsTFp5AFgRZbup from commit a397aad reached READY in sin1; the protected preview homepage returned HTTP 200. The unauthenticated /api/chat/session endpoint returned HTTP 401 UNAUTHORIZED, confirming the application auth guard is active. Interactive sign-up/chat/order smoke remains pending.
+- The former 30-second UX target is superseded. Report measured p50/p95 and timeout headroom from comparable post-optimization trials; no defensible post-fix p95 exists yet. Latency Round 2 is timeboxed to 23 December noon IST; if improvement is not material by then, stop tuning and proceed to evaluation.
 
 
 
