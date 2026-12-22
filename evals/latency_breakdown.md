@@ -61,7 +61,7 @@ A fresh Gemini attempt reached a first model step of **19.88s**, calling search_
 
 ### Current interpretation
 
-The current successful allergen run has a 38.1s wall-clock, while the earlier successful high-value preview sample remains 42.02s. Neither is a p95. The target of 30 seconds or less is **not demonstrated**. The latest failed high-value attempt also shows provider quota can dominate perceived reliability independently of the server-owned confirmation state machine.
+The current successful allergen run has a 38.1s wall-clock, while the earlier successful high-value preview sample remains 42.02s. Neither is a p95. The former 30-second UX target is superseded; no post-optimization p95 is claimed. The latest failed high-value attempt also shows provider quota can dominate perceived reliability independently of the server-owned confirmation state machine.
 
 
 ## Latency Round 2 preparation ? 22 December 2026

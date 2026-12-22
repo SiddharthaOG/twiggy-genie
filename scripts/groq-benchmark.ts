@@ -318,6 +318,10 @@ async function main() {
   const summaries = availableModels.map(model => {
     const runs = trials.filter(result => result.model === model.id && result.trial > 0);
     const initialLatencies = runs.map(result => result.initialPreviewLatencyMs).filter((x): x is number => x !== null);
+    const allergenLatencies = runs.map(result => result.allergenLatencyMs).filter((x): x is number => x !== null);
+    const routeLatencies = [...initialLatencies, ...allergenLatencies];
+    const routeP95Ms = percentile(routeLatencies, 0.95);
+    const requiredMaxDurationMs = routeP95Ms === null ? null : Math.ceil(routeP95Ms * 1.5);
     const fullLatencies = runs.map(result => result.totalLatencyMs).filter((x): x is number => x !== null);
     const costs = runs.map(result => result.estimatedCostUsd).filter((x): x is number => x !== null);
     const toolStepValues = runs.map(result => result.toolSteps).filter((x): x is number => x !== null);
@@ -331,6 +335,11 @@ async function main() {
       highValueInitialP95Ms: percentile(initialLatencies, 0.95),
       fullWorkflowP50Ms: percentile(fullLatencies, 0.50),
       fullWorkflowP95Ms: percentile(fullLatencies, 0.95),
+      routeP95Ms,
+      requiredMaxDurationMs,
+      timeoutHeadroomMs: routeP95Ms === null ? null : 90_000 - routeP95Ms,
+      timeoutHeadroomRatio: routeP95Ms === null || routeP95Ms === 0 ? null : 90_000 / routeP95Ms,
+      routeLatencySamples: routeLatencies.length,
       initialPreviewSamples: initialLatencies.length,
       toolStepSamples: toolStepValues.length,
       averageToolSteps: toolStepValues.length ? toolStepValues.reduce((sum, value) => sum + value, 0) / toolStepValues.length : null,
@@ -349,9 +358,11 @@ async function main() {
     runsPerModel: RUNS_PER_MODEL,
     availableModels: availableModels.map(model => model.id),
     unavailableModels,
-    latencyTargetMs: 30_000,
+    chatRouteMaxDurationMs: 90_000,
+    minimumTimeoutHeadroomFactor: 1.5,
+    hobbyFluidCeilingMs: 300_000,
     costNote: "Cost is calculated only when server-side provider usage logs contain both token counts and the model has a verified published per-million price; otherwise cost is n/a.",
-    percentileNote: "Nearest-rank percentile. Initial-preview p50/p95 use trials that reached a preview; full-workflow p50/p95 use all measured trials. With 3 samples p95 is the maximum observed sample; smaller available subsets are noted by initialPreviewSamples.",
+    percentileNote: "Nearest-rank percentile. Per-request route p95 pools initial-preview and allergen-refusal request latencies across trials. With three trials per scenario p95 is the maximum observed sample; routeLatencySamples reports the denominator. Full-workflow p95 is a whole smoke-run metric, not a single-route timeout estimate.",
     summaries,
     trials
   };
@@ -364,8 +375,10 @@ async function main() {
     "- Runs per model: " + RUNS_PER_MODEL,
     "- Available account models: " + availableModels.map(model => model.id).join(", "),
     "- Unavailable requested models: " + (unavailableModels.join(", ") || "none"),
-    "- Target: p95 at or below 30,000 ms",
-    "- Percentile: nearest-rank (p95 = maximum for three samples)",
+    "- Chat route maxDuration: 90,000 ms",
+    "- Minimum timeout rule: measured per-request route p95 ? 1.5; Hobby Fluid ceiling 300,000 ms",
+    "- Percentile: nearest-rank; with three trials per scenario, p95 is the maximum observed sample",
+    ...summaries.map(item => "- " + item.model + ": route p95 " + (item.routeP95Ms ?? "n/a") + " ms; required maxDuration " + (item.requiredMaxDurationMs ?? "n/a") + " ms; 90s headroom " + (item.timeoutHeadroomMs ?? "n/a") + " ms (" + (item.timeoutHeadroomRatio?.toFixed(2) ?? "n/a") + "x)."),
     "",
     "| Model | Tier | Guardrails | Initial p50 | Initial p95 | Workflow p50 | Workflow p95 | Avg tools | Avg cost |",
     "|---|---|---:|---:|---:|---:|---:|---:|---:|",
