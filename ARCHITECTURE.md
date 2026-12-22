@@ -43,3 +43,20 @@ Use the `postgres` driver with Drizzle interactive transactions for row locks an
 ## Dataset
 
 See `src/server/db/dataset-map.ts`. Original dataset IDs are preserved. Descriptions are stored but never serialized to MCP/LLM.
+
+## Vercel runtime and latency budget
+
+- Hosting plan: Vercel Hobby. Project `twiggy-genie` is linked to `SiddharthaOG/twiggy-genie`; preview-only runtime variables are provisioned. Preview deployments remain protected by Vercel Authentication (team access). No deployment has been created yet.
+- Fluid Compute: the project update setting `resourceConfig.fluid = true` was accepted by Vercel; the project-read API does not return this field, so effective deployment verification remains pending. New Vercel projects default to Fluid Compute. Vercel's current Hobby limit with Fluid Compute is **300 seconds maximum** for Node.js functions. The platform default is also 300 seconds.
+- `/api/chat` currently sets `maxDuration = 90` seconds. This replaces the provisional 180-second setting and remains below the verified Hobby/Fluid ceiling.
+- Observed successful Gemini high-value preview sample: **42.0 seconds** end-to-end (one sample only; not a statistically valid p95). This leaves 48.0 seconds / **2.14x** headroom relative to that sample, not a p95 guarantee.
+- A separate current-turn allergen refusal completed in 38.1 seconds. A subsequent high-value attempt was interrupted by `LLM_QUOTA_EXCEEDED` and intermittent Neon `EACCES`; it is excluded from successful latency samples.
+- The p50/p95 target remains **30 seconds or less**. Do not claim it is met until at least three comparable post-fix trials are collected; 25-intent evaluation is also pending. Preview deployment verification is pending.
+
+
+
+## High-value acceptance evidence
+
+The positive and negative confirmation paths were exercised against the live application and Neon database on 22 December 2026. The positive path verified first-affirmative reconfirmation, second-affirmative order creation, confirmation consumption, order-item persistence, tracking, and cancellation. The negative path verified that declining after the first reconfirm prompt resets the conversation, preserves the active ₹2,470 cart, leaves the confirmation unused, and creates no order. Full transcript and database evidence: [reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md](reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md).
+
+The reproducible scripts are npm run high-value:positive-smoke and npm run high-value:negative-smoke. They target the configured application/database; the positive script creates and immediately cancels a synthetic test order.

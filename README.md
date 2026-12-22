@@ -6,7 +6,7 @@ The application combines a Next.js interface, a provider-neutral LLM adapter (Gr
 
 [Architecture](docs/architecture.md) | [MCP tool catalog](docs/mcp-tools.md)
 
-> **Current checkpoint:** Local branch `feat/llm-providers`. Groq is the active provider and `openai/gpt-oss-120b` is the configured Groq model ID. OpenAI API credentials, SDK dependency, and provider fallback have been removed. Gemini integration and pre-first-output fallback are implemented and unit-tested, but a live Gemini request remains unverified because `GEMINI_API_KEY` is not configured in the local environment. The optimized multi-model benchmark is recorded under `evals/`; only a model that passes all guardrails is eligible for production selection.
+> **Current checkpoint (22 Dec 2026):** Local branch `feat/llm-providers`; Groq is configured primary (`openai/gpt-oss-120b`) and Gemini (`gemini-4-hydrogen`) is configured as the optional fallback. OpenAI has been removed. A live Gemini allergen-refusal smoke passed; the high-value server-owned state machine passed separate positive and negative API/MCP acceptance tests against Neon. A fresh Gemini high-value model run was blocked by provider quota, and Groq generation quota remains unverified. Keep fallback disabled until both provider capacity and repeated guardrail trials are available. See `reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md` and `evals/latency_breakdown.md`.
 
 ## What it does
 
@@ -100,7 +100,7 @@ The Gemini smoke prints a skip result when `GEMINI_API_KEY` is absent. The bench
 | Variable | Required | Purpose |
 |---|---:|---|
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `APP_URL` | Yes for Genie chat | Origin used by the server-side MCP client |
+| `APP_URL` | Yes for local Genie chat | Local origin used by the server-side MCP client; deployed Vercel runtimes fall back to `VERCEL_URL` |
 | `LLM_PROVIDER` | No | `groq` (default) or `gemini` |
 | `LLM_MODEL` | No | Groq model override |
 | `GROQ_API_KEY` | When Groq is selected | Server-side Groq API key |
@@ -112,14 +112,20 @@ The Gemini smoke prints a skip result when `GEMINI_API_KEY` is absent. The bench
 | `CHAT_RATE_LIMIT_PER_MINUTE` | No | Per-user chat request limit; defaults to 12 |
 | `SESSION_TTL_DAYS` | No | Session lifetime; defaults to 30 days |
 | `EVAL_TOKEN_EXPIRY` | No | Expiry timestamp for evaluation bearer tokens |
+| `EVAL_NOW` | No | Fixed opening-hours clock for local/test runs only; ignored when `NODE_ENV=production` |
 | `ORDER_ACCEPTED_SECONDS` | No | Order lifecycle threshold |
 | `ORDER_PREPARING_SECONDS` | No | Order lifecycle threshold |
 | `ORDER_OUT_FOR_DELIVERY_SECONDS` | No | Order lifecycle and cancellation threshold |
 | `ORDER_DELIVERED_SECONDS` | No | Order lifecycle threshold |
 | `DB_POOL_SIZE` | No | PostgreSQL pool size |
 
-The authoritative template is [.env.example](.env.example). The Drizzle configuration loads `.env.local` before `.env` for local database commands. Keep fallback disabled until Gemini credentials and the real smoke test are verified.
+The authoritative template is [.env.example](.env.example). The Drizzle configuration loads `.env.local` before `.env` for local database commands. Keep fallback disabled until repeated high-value model runs and the three-trial guardrail benchmark pass.
 
+## Model evaluation
+
+The local harness supports deterministic slices so two providers can cover the 25-intent set without repeating the same prompts. Set the same `LLM_PROVIDER`/model in the local Next.js server and the evaluation process; restart the server between provider runs. For example, run 13 intents at offset 0 on Groq, then 12 intents at offset 13 on Gemini. Configure `EVAL_INTENT_COUNT`, `EVAL_INTENT_OFFSET`, `EVAL_CALL_DELAY_MS` (default 4,000 ms), and `EVAL_MAX_RETRIES` (default 2). Retryable HTTP 429/503 and pre-output quota errors use exponential backoff. Each run writes provider- and slice-specific JSON/Markdown files under `evals/`.
+
+For stable opening-hours cases, set `EVAL_NOW` in the local app server environment before starting it (for example `2026-12-22T12:00:00.000Z`). The opening-hours helper honours this only outside production. Vercel deployments set `NODE_ENV=production`, so the fixed clock is ignored there.
 ## Docker
 
 A multi-stage Dockerfile builds a standalone Next.js runtime image. Apply database migrations and seed the dataset as a separate one-off task before starting application replicas; do not run migrations in the web container's startup command.
