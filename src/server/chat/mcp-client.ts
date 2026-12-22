@@ -15,6 +15,7 @@ export async function createGenieMcpClient(userId: string, conversationId: strin
     onUncaughtError: (error) => console.error("Genie MCP client error:", error)
   });
   const allTools = await client.tools();
-  const { place_order: _serverOnlyPlaceOrder, ...modelTools } = allTools;
+  // Preserve all eight MCP tools for external clients; Genie uses a smaller toolset.
+  const { place_order: _serverOnlyPlaceOrder, view_cart: _serverOnlyViewCart, ...modelTools } = allTools;
   return { client, tools: modelTools, token, url };
 }
