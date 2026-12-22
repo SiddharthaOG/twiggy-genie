@@ -2,6 +2,9 @@ import { config } from "dotenv";
 config({ path: [".env.local", ".env"] });
 
 import { randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { getDb } from "../src/server/db/client";
+import { users } from "../src/server/db/schema";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { strFromU8, unzipSync } from "fflate";
@@ -63,6 +66,7 @@ type EvalResult = {
   assistant_text: string;
 };
 const BASE_URL = process.env.APP_URL;
+const createdUserIds: string[] = [];
 const LLM_IDENTITY = getLlmIdentity();
 const PROVIDER = LLM_IDENTITY.provider;
 const MODEL = LLM_IDENTITY.modelId;
@@ -214,6 +218,8 @@ async function createEvalSession(profile: Required<Pick<Profile, "diet" | "city"
     })
   });
   if (!signup.ok) throw new Error("Evaluation signup failed: " + signup.status + " " + await signup.text());
+  const signupBody = await signup.json() as { user: { id: string } };
+  createdUserIds.push(signupBody.user.id);
   const setCookie = signup.headers.get("set-cookie");
   if (!setCookie) throw new Error("Signup did not issue the Genie session cookie.");
   const cookie = setCookie.split(";")[0];
@@ -430,4 +436,13 @@ async function main() {
 main().catch(error => {
   console.error("Evaluation run failed:", error instanceof Error ? error.message : error);
   process.exitCode = 1;
+}).finally(async () => {
+  if (!createdUserIds.length) return;
+  try {
+    await getDb().delete(users).where(inArray(users.id, createdUserIds));
+    console.error("EVAL_CLEANUP: removed " + createdUserIds.length + " synthetic users and cascaded evaluation state.");
+  } catch (error) {
+    console.error("EVAL_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");
+    process.exitCode = 1;
+  }
 });

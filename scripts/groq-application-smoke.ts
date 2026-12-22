@@ -3,10 +3,14 @@ config({ path: [".env.local", ".env"] });
 
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { getDb } from "../src/server/db/client";
+import { users } from "../src/server/db/schema";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { createGenieMcpClient } from "../src/server/chat/mcp-client";
 
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+const createdUserIds: string[] = [];
 
 type McpResult = {
   isError?: boolean;
@@ -65,6 +69,7 @@ async function signup(profile: {
   });
   assert.equal(response.status, 201, "Test account signup should succeed: " + await response.clone().text());
   const signupBody = await response.json() as { user: { id: string; email: string } };
+  createdUserIds.push(signupBody.user.id);
   const cookieHeader = response.headers.get("set-cookie");
   assert.ok(cookieHeader, "Signup should create a session cookie.");
   const cookie = cookieHeader.split(";")[0];
@@ -366,4 +371,13 @@ async function main() {
 main().catch(error => {
   console.error("GROQ_APPLICATION_SMOKE_FAILED:", error instanceof Error ? error.message : "unknown");
   process.exitCode = 1;
+}).finally(async () => {
+  if (!createdUserIds.length) return;
+  try {
+    await getDb().delete(users).where(inArray(users.id, createdUserIds));
+    console.error("SMOKE_CLEANUP: removed " + createdUserIds.length + " synthetic users and cascaded test state.");
+  } catch (error) {
+    console.error("SMOKE_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");
+    process.exitCode = 1;
+  }
 });
