@@ -184,14 +184,17 @@ export async function POST(request: Request) {
       eq(conversations.userId, user.id)
     )).limit(1)),
     withDbConnectionRetry(() => getDb().select().from(profiles).where(eq(profiles.userId, user.id)).limit(1)),
-    withDbConnectionRetry(() => viewCart(user.id))
+    withDbConnectionRetry(() => viewCart(user.id)).catch(error => {
+      if (error instanceof Error && "code" in error && error.code === "PROFILE_REQUIRED") return null;
+      throw error;
+    })
   ]);
   const conversation = conversationRows[0];
   const profile = profileRows[0];
   if (!conversation) {
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Conversation not found." } }, { status: 404 });
   }
-  if (!profile) {
+  if (!profile || !activeCart) {
     return NextResponse.json({ error: { code: "PROFILE_REQUIRED", message: "Complete your food profile." } }, { status: 409 });
   }
 
