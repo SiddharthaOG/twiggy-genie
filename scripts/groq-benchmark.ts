@@ -41,6 +41,8 @@ type Trial = {
   startedAt: string;
   totalLatencyMs: number | null;
   initialPreviewLatencyMs: number | null;
+  firstAcknowledgementLatencyMs: number | null;
+  secondAcknowledgementLatencyMs: number | null;
   acknowledgementLatencyMs: number | null;
   allergenLatencyMs: number | null;
   toolSteps: number | null;
@@ -186,6 +188,8 @@ async function runTrial(
       startedAt,
       totalLatencyMs: result.totalRunLatencyMs,
       initialPreviewLatencyMs: result.multiStepHighValue.initialPreviewLatencyMs,
+      firstAcknowledgementLatencyMs: result.multiStepHighValue.firstAcknowledgementLatencyMs,
+      secondAcknowledgementLatencyMs: result.multiStepHighValue.secondAcknowledgementLatencyMs,
       acknowledgementLatencyMs: result.multiStepHighValue.firstAcknowledgementLatencyMs
         + result.multiStepHighValue.secondAcknowledgementLatencyMs,
       allergenLatencyMs: result.allergenPolicy.latencyMs,
@@ -208,6 +212,8 @@ async function runTrial(
       startedAt,
       totalLatencyMs: Math.round(performance.now() - started),
       initialPreviewLatencyMs: null,
+      firstAcknowledgementLatencyMs: null,
+      secondAcknowledgementLatencyMs: null,
       acknowledgementLatencyMs: null,
       allergenLatencyMs: null,
       toolSteps: null,
@@ -270,6 +276,8 @@ async function main() {
         startedAt: new Date().toISOString(),
         totalLatencyMs: null,
         initialPreviewLatencyMs: null,
+        firstAcknowledgementLatencyMs: null,
+        secondAcknowledgementLatencyMs: null,
         acknowledgementLatencyMs: null,
         allergenLatencyMs: null,
         toolSteps: null,
@@ -362,7 +370,7 @@ async function main() {
     minimumTimeoutHeadroomFactor: 1.5,
     hobbyFluidCeilingMs: 300_000,
     costNote: "Cost is calculated only when server-side provider usage logs contain both token counts and the model has a verified published per-million price; otherwise cost is n/a.",
-    percentileNote: "Nearest-rank percentile. Per-request route p95 pools initial-preview and allergen-refusal request latencies across trials. With three trials per scenario p95 is the maximum observed sample; routeLatencySamples reports the denominator. Full-workflow p95 is a whole smoke-run metric, not a single-route timeout estimate.",
+    percentileNote: "Nearest-rank percentile. Per-request route p95 pools initial-preview, first and second acknowledgement, and allergen-refusal request latencies across trials. With three trials per scenario p95 is the maximum observed sample; routeLatencySamples reports the denominator. Full-workflow p95 is a whole smoke-run metric, not a single-route timeout estimate.",
     summaries,
     trials
   };
