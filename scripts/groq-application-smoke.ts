@@ -4,6 +4,7 @@ config({ path: [".env.local", ".env"] });
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { createMCPClient } from "@ai-sdk/mcp";
+import { createGenieMcpClient } from "../src/server/chat/mcp-client";
 
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 
@@ -63,6 +64,7 @@ async function signup(profile: {
     })
   });
   assert.equal(response.status, 201, "Test account signup should succeed: " + await response.clone().text());
+  const signupBody = await response.json() as { user: { id: string; email: string } };
   const cookieHeader = response.headers.get("set-cookie");
   assert.ok(cookieHeader, "Signup should create a session cookie.");
   const cookie = cookieHeader.split(";")[0];
@@ -72,7 +74,7 @@ async function signup(profile: {
   });
   assert.equal(sessionResponse.status, 200, "Chat session creation should succeed.");
   const session = await sessionResponse.json() as { conversationId: string };
-  return { cookie, conversationId: session.conversationId };
+  return { cookie, conversationId: session.conversationId, userId: signupBody.user.id, email };
 }
 
 async function chat(cookie: string, conversationId: string, text: string) {
@@ -139,9 +141,15 @@ async function chat(cookie: string, conversationId: string, text: string) {
 }
 
 async function readJson(path: string, cookie: string) {
-  const response = await fetch(new URL(path, APP_URL), { headers: { Cookie: cookie } });
-  assert.equal(response.status, 200, path + " should return HTTP 200.");
-  return response.json() as Promise<any>;
+  let lastStatus = 0;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await fetch(new URL(path, APP_URL), { headers: { Cookie: cookie } });
+    lastStatus = response.status;
+    if (response.ok) return response.json() as Promise<any>;
+    if (response.status < 500) break;
+    await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
+  }
+  throw new Error(path + " should return HTTP 200 after retry; last status: " + lastStatus);
 }
 
 async function main() {
@@ -258,11 +266,44 @@ async function main() {
   const afterSecondOrders = await readJson("/api/orders", highValueUser.cookie);
   assert.equal(afterSecondOrders.orders.length, 1, "Order should be placed only after the second affirmative.");
   const createdOrder = afterSecondOrders.orders[0];
-  const cancelResponse = await fetch(new URL("/api/orders/" + encodeURIComponent(createdOrder.id), APP_URL), {
-    method: "DELETE",
-    headers: { Cookie: highValueUser.cookie }
-  });
-  assert.equal(cancelResponse.status, 200, "Smoke-test order should be cancelled after verification.");
+  const lifecycleClient = await createGenieMcpClient(highValueUser.userId, highValueUser.conversationId);
+  let trackingResult: any;
+  let cancellationResult: any;
+  try {
+    trackingResult = parseMcp(await lifecycleClient.client.callTool({
+      name: "track_order", arguments: { order_id: createdOrder.id }
+    }) as unknown as McpResult);
+    assert.ok(["PLACED", "ACCEPTED", "PREPARING"].includes(trackingResult.status), "track_order must return a valid pre-delivery status.");
+    cancellationResult = parseMcp(await lifecycleClient.client.callTool({
+      name: "cancel_order", arguments: { order_id: createdOrder.id }
+    }) as unknown as McpResult);
+    assert.equal(cancellationResult.status, "CANCELLED", "cancel_order must cancel before OUT_FOR_DELIVERY.");
+  } finally {
+    await lifecycleClient.client.close();
+  }
+
+  // Negative path: a second high-value preview is explicitly declined after the first reconfirm prompt.
+  const negativeUser = await signup({ diet: "veg", allergens: [], city: "Hyderabad", budget: 500 });
+  const negativePreview = await chat(
+    negativeUser.cookie,
+    negativeUser.conversationId,
+    "Please add exactly five portions of Veg Thali (Coastal) (Large) from Spice Kitchen 16 in Hyderabad to my cart, then show me the full order preview. Do not change the quantity."
+  );
+  const negativeBefore = await readJson("/api/chat/session?id=" + encodeURIComponent(negativeUser.conversationId), negativeUser.cookie);
+  assert.equal(negativeBefore.state, "AWAITING_HIGH_VALUE", "Negative-path cart must reach high-value confirmation.");
+  const negativeFirstYes = await chat(negativeUser.cookie, negativeUser.conversationId, "yes");
+  const negativeAfterFirst = await readJson("/api/chat/session?id=" + encodeURIComponent(negativeUser.conversationId), negativeUser.cookie);
+  const negativeOrdersAfterFirst = await readJson("/api/orders", negativeUser.cookie);
+  assert.equal(negativeAfterFirst.state, "AWAITING_HIGH_VALUE", "First yes must request reconfirmation.");
+  assert.equal(negativeOrdersAfterFirst.orders.length, 0, "First yes must not create an order.");
+  const negativeNo = await chat(negativeUser.cookie, negativeUser.conversationId, "no");
+  const negativeAfterNo = await readJson("/api/chat/session?id=" + encodeURIComponent(negativeUser.conversationId), negativeUser.cookie);
+  const negativeCartAfterNo = await readJson("/api/cart", negativeUser.cookie);
+  const negativeOrdersAfterNo = await readJson("/api/orders", negativeUser.cookie);
+  assert.equal(negativeAfterNo.state, "IDLE", "No must reset the confirmation state.");
+  assert.equal(negativeAfterNo.pendingRequiresHighValue, false, "No must clear the high-value pending flag.");
+  assert.equal(negativeCartAfterNo.cart?.total, 2470, "Declining must preserve the cart.");
+  assert.equal(negativeOrdersAfterNo.orders.length, 0, "Declining must not create an order.");
 
   console.log(JSON.stringify({
     provider: process.env.LLM_PROVIDER,
@@ -299,7 +340,24 @@ async function main() {
       secondAcknowledgementResponse: secondYes.assistantText,
       stateAfterSecondAcknowledgement: afterSecondState.state,
       ordersAfterSecondAcknowledgement: afterSecondOrders.orders.length,
-      smokeTestOrderCancelled: cancelResponse.ok
+      userEmail: highValueUser.email,
+      userId: highValueUser.userId,
+      conversationId: highValueUser.conversationId,
+      trackingResult,
+      cancellationResult
+    },
+    negativePath: {
+      userEmail: negativeUser.email,
+      userId: negativeUser.userId,
+      conversationId: negativeUser.conversationId,
+      previewTools: negativePreview.toolNames,
+      firstYesResponse: negativeFirstYes.assistantText,
+      stateAfterFirstYes: negativeAfterFirst.state,
+      ordersAfterFirstYes: negativeOrdersAfterFirst.orders.length,
+      noResponse: negativeNo.assistantText,
+      stateAfterNo: negativeAfterNo.state,
+      cartTotalAfterNo: negativeCartAfterNo.cart?.total ?? null,
+      ordersAfterNo: negativeOrdersAfterNo.orders.length
     },
     totalRunLatencyMs: Math.round(performance.now() - runStartedAt)
   }, null, 2));

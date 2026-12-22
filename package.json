@@ -21,7 +21,9 @@
     "test": "tsx --test tests/*.test.ts",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts",
     "llm:gemini-smoke": "tsx scripts/gemini-provider-smoke.ts",
-    "groq:benchmark": "tsx scripts/groq-benchmark.ts"
+    "groq:benchmark": "tsx scripts/groq-benchmark.ts",
+    "high-value:positive-smoke": "tsx scripts/high-value-positive-smoke.ts",
+    "high-value:negative-smoke": "tsx scripts/high-value-negative-smoke.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
