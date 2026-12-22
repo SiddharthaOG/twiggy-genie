@@ -10,6 +10,15 @@ export type ChatRateLimitResult = {
 };
 
 /**
+ * Build the typed timestamp comparison used by the atomic upsert.
+ * Keeping the Date bound to the timestamp column prevents Drizzle from
+ * serializing it as an untyped text value in the CASE expression.
+ */
+export function buildRateLimitRequestCountExpression(windowStart: Date) {
+  return sql`CASE WHEN ${chatRateLimits.windowStart} = ${sql.param(windowStart, chatRateLimits.windowStart)} THEN ${chatRateLimits.requestCount} + 1 ELSE 1 END`;
+}
+
+/**
  * Atomic per-user fixed-window limiter backed by Postgres.
  * One row per user is retained; a new minute resets the counter.
  */
@@ -33,7 +42,7 @@ export async function consumeChatRateLimit(
     target: chatRateLimits.userId,
     set: {
       windowStart,
-      requestCount: sql`CASE WHEN ${chatRateLimits.windowStart} = ${windowStart} THEN ${chatRateLimits.requestCount} + 1 ELSE 1 END`,
+      requestCount: buildRateLimitRequestCountExpression(windowStart),
       updatedAt: now
     }
   }).returning({ requestCount: chatRateLimits.requestCount });
