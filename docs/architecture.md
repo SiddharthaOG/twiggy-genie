@@ -8,7 +8,7 @@ Twiggy Genie is one Next.js App Router application with an authenticated MCP end
 flowchart TD
   Browser[Browser UI] --> Chat[Next.js chat API]
   Browser --> REST[Cart / profile / order APIs]
-  Chat --> LLM[OpenAI orchestration]
+  Chat --> LLM[Groq orchestration]
   LLM --> MCPClient[Server-side MCP client]
   MCPClient --> Endpoint["/mcp â€” Streamable HTTP"]
   External[MCP client] --> Endpoint
@@ -108,4 +108,5 @@ Order status is derived lazily from `placed_at` and `cancelled_at`, using config
 
 ## Known checkpoint limitations
 
-The current local checkpoint has passing TypeScript, ESLint, 12 unit tests, production build, and production dependency audit. The following are not yet proven: live Neon round-trip, applied migrations/seed, live OpenAI orchestration, authenticated MCP Inspector calls, a full intent evaluation, and production deployment.
+The local checkpoint has a dedicated Neon round-trip, three applied migrations, and a seeded 120-restaurant / 3,000-dish dataset. TypeScript, ESLint, production build, and 20 unit tests pass. A real native Groq SDK streaming test verifies sequential tool dispatch; authenticated smoke tests verify allergen refusal, two-stage high-value confirmation, and all eight MCP tools. A repeatable multi-model latency benchmark, Gemini pre-first-token fallback, full intent evaluation, and production deployment remain outstanding.
+

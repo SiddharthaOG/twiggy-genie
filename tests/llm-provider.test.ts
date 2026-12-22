@@ -7,12 +7,11 @@ import {
   resolveLlmConfig
 } from "../src/server/llm/provider";
 
-test("Groq uses GROQ_API_KEY, its OpenAI-compatible base URL, and the configured model", () => {
+test("Groq uses GROQ_API_KEY, its dedicated adapter endpoint, and the configured model", () => {
   const config = resolveLlmConfig({
     LLM_PROVIDER: "groq",
     LLM_MODEL: "openai/gpt-oss-120b",
-    GROQ_API_KEY: "groq-test-key",
-    OPENAI_API_KEY: ""
+    GROQ_API_KEY: "groq-test-key"
   });
 
   assert.equal(config.provider, "groq");
@@ -28,38 +27,17 @@ test("Groq is the default provider and default model", () => {
   assert.equal(config.modelId, "openai/gpt-oss-120b");
 });
 
-test("OpenAI remains an explicit rollback choice and honors OPENAI_MODEL", () => {
-  const config = resolveLlmConfig({
-    LLM_PROVIDER: "openai",
-    OPENAI_API_KEY: "openai-test-key",
-    OPENAI_MODEL: "gpt-4.1-mini",
-    LLM_MODEL: "openai/gpt-oss-120b"
-  });
-
-  assert.equal(config.provider, "openai");
-  assert.equal(config.modelId, "gpt-4.1-mini");
-  assert.equal(config.baseURL, undefined);
-});
-
-test("Groq configuration can switch back to OpenAI without reusing the Groq model id", () => {
-  assert.deepEqual(
-    getLlmIdentity({
-      LLM_PROVIDER: "openai",
-      LLM_MODEL: "openai/gpt-oss-120b",
-      OPENAI_API_KEY: "openai-test-key"
-    }),
-    { provider: "openai", modelId: "gpt-4.1-mini" }
+test("unsupported provider values fail closed", () => {
+  assert.throws(
+    () => resolveLlmConfig({ LLM_PROVIDER: "mistral", GROQ_API_KEY: "groq-test-key" }),
+    /Expected "groq"/
   );
 });
 
-test("missing provider credentials fail clearly without fallback", () => {
+test("missing Groq credentials fail clearly without silent provider fallback", () => {
   assert.throws(
-    () => resolveLlmConfig({ LLM_PROVIDER: "groq", GROQ_API_KEY: "", OPENAI_API_KEY: "available" }),
+    () => resolveLlmConfig({ LLM_PROVIDER: "groq", GROQ_API_KEY: "" }),
     /GROQ_API_KEY is required/
-  );
-  assert.throws(
-    () => resolveLlmConfig({ LLM_PROVIDER: "openai", OPENAI_API_KEY: "", GROQ_API_KEY: "available" }),
-    /OPENAI_API_KEY is required/
   );
 });
 

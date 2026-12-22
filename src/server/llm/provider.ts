@@ -1,9 +1,8 @@
 import { createGroq } from "@ai-sdk/groq";
-import { createOpenAI } from "@ai-sdk/openai";
 
 export const GROQ_API_BASE_URL = "https://api.groq.com/openai/v1";
 
-export type LlmProviderName = "groq" | "openai";
+export type LlmProviderName = "groq";
 
 export interface LlmIdentity {
   provider: LlmProviderName;
@@ -14,42 +13,27 @@ type LlmEnvironment = Record<string, string | undefined>;
 
 interface LlmConfig extends LlmIdentity {
   apiKey: string;
-  baseURL?: string;
+  baseURL: string;
 }
 
-/** Resolve one explicit provider. Groq is the default; cross-provider fallback is never implicit. */
+/** Resolve Groq as the sole configured provider until the Gemini adapter lands. */
 export function resolveLlmConfig(env: LlmEnvironment = process.env): LlmConfig {
   const provider = (env.LLM_PROVIDER?.trim().toLowerCase() || "groq") as LlmProviderName;
-
-  if (provider === "groq") {
-    const apiKey = env.GROQ_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error("GROQ_API_KEY is required when LLM_PROVIDER=groq.");
-    }
-
-    return {
-      provider,
-      apiKey,
-      baseURL: GROQ_API_BASE_URL,
-      modelId: env.LLM_MODEL?.trim() || "openai/gpt-oss-120b"
-    };
+  if (provider !== "groq") {
+    throw new Error(`Unsupported LLM_PROVIDER "${provider}". Expected "groq".`);
   }
 
-  if (provider === "openai") {
-    const apiKey = env.OPENAI_API_KEY?.trim();
-    if (!apiKey) {
-      throw new Error("OPENAI_API_KEY is required when LLM_PROVIDER=openai.");
-    }
-
-    const configuredModel = env.LLM_MODEL?.trim();
-    const modelId = env.OPENAI_MODEL?.trim()
-      || (configuredModel && !configuredModel.startsWith("openai/") ? configuredModel : undefined)
-      || "gpt-4.1-mini";
-
-    return { provider, apiKey, modelId };
+  const apiKey = env.GROQ_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY is required when LLM_PROVIDER=groq.");
   }
 
-  throw new Error(`Unsupported LLM_PROVIDER "${provider}". Expected "groq" or "openai".`);
+  return {
+    provider,
+    apiKey,
+    baseURL: GROQ_API_BASE_URL,
+    modelId: env.LLM_MODEL?.trim() || "openai/gpt-oss-120b"
+  };
 }
 
 export type GroqReasoningEffort = "low" | "medium" | "high";
@@ -69,21 +53,11 @@ export function getLlmIdentity(env: LlmEnvironment = process.env): LlmIdentity {
 
 export function createChatModel() {
   const config = resolveLlmConfig();
-
-  if (config.provider === "groq") {
-    const provider = createGroq({ apiKey: config.apiKey, baseURL: config.baseURL });
-    return {
-      providerName: config.provider,
-      modelId: config.modelId,
-      model: provider(config.modelId)
-    };
-  }
-
-  const provider = createOpenAI({ apiKey: config.apiKey });
+  const provider = createGroq({ apiKey: config.apiKey, baseURL: config.baseURL });
   return {
     providerName: config.provider,
     modelId: config.modelId,
-    model: provider.chat(config.modelId)
+    model: provider(config.modelId)
   };
 }
 
@@ -112,7 +86,7 @@ export function classifyLlmError(error: unknown): LlmErrorInfo {
     return { code: "LLM_QUOTA_EXCEEDED", statusCode: statusValue, retryAfter: null };
   }
   if (statusValue === 429) {
-    return { code: "LLM_RATE_LIMITED", statusCode: statusValue, retryAfter };
+    return { code: "LLM_RATE_LIMITED", statusCode: 429, retryAfter };
   }
   return { code: "LLM_PROVIDER_ERROR", statusCode: statusValue, retryAfter: null };
 }

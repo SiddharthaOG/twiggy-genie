@@ -1,12 +1,12 @@
-﻿# Twiggy Genie
+# Twiggy Genie
 
-**A dining concierge built around MCP.** Genie turns a natural-language food request into restaurant discovery, compliant dish selection, a reviewable cart, and an explicitly approved order. The application combines a Next.js interface, an OpenAI-powered orchestration layer, eight typed MCP tools, a deterministic policy engine, and PostgreSQL persistence.
+**A dining concierge built around MCP.** Genie turns a natural-language food request into restaurant discovery, compliant dish selection, a reviewable cart, and an explicitly approved order. The application combines a Next.js interface, Groq-powered orchestration, eight typed MCP tools, a deterministic policy engine, and PostgreSQL persistence.
 
 AccioJob India AI Open â€” Round 2 Â· AI Engineer / Build
 
 [Architecture](docs/architecture.md) Â· [MCP tool catalog](docs/mcp-tools.md)
 
-> **Current checkpoint:** The application, MCP endpoint, commerce services, policy checks, order lifecycle, confirmation flow, frontend shell, and local quality gates are implemented. Local TypeScript, ESLint, 12 unit tests, production build, and a production-dependency audit have passed. A dedicated Twiggy Neon database, applied migrations, seeded database, live OpenAI calls, authenticated MCP integration, evaluation run, and deployment remain pending.
+> **Current checkpoint:** Groq is configured locally on `feat/llm-providers` with `openai/gpt-oss-120b` at low reasoning effort. TypeScript, ESLint, and 21 unit tests pass. The native Groq SDK streaming/sequential-tool smoke, authenticated chat allergen refusal, two-acknowledgement high-value order flow, and all-eight-tool authenticated MCP smoke pass. The dedicated Twiggy Neon database has all three migrations applied and the 120-restaurant / 3,000-dish dataset seeded. The complex high-value turn still needs a repeatable latency benchmark before production duration can be raised.
 
 ## What it does
 
@@ -29,7 +29,7 @@ Next.js App Router API
   | Genie           | REST endpoints
   | orchestration   |
   v                 v
-OpenAI model     Commerce services
+Groq model       Commerce services
   |
   | typed MCP tools (place_order withheld)
   v
@@ -78,38 +78,37 @@ This is a demonstration dataset, not a live restaurant inventory or delivery int
 
 | Capability | Status |
 |---|---|
-| Next.js App Router + TypeScript | Implemented; local typecheck/build pass |
-| Drizzle schema + migrations | Files generated and committed; not yet applied to a Twiggy database |
-| Password auth + database sessions | Implemented; database runtime test pending |
-| Eight typed MCP tools + `/mcp` route | Implemented; unauthenticated request returns expected HTTP 401 |
-| Genie â†’ MCP orchestration | Implemented; live OpenAI call pending credentials |
-| Diet, allergen, budget, and ETA policy checks | Implemented; unit-tested policy subset |
-| Cart, preview, confirmation, and order lifecycle | Implemented; live database test pending |
-| Persistent per-user chat rate limit | Implemented in PostgreSQL schema; runtime test pending |
+| Next.js App Router + TypeScript | Implemented; production build passes |
+| Drizzle schema + migrations | All three migrations applied to the dedicated Twiggy Neon database |
+| Password auth + database sessions | Signup, session creation, and authenticated chat verified |
+| Eight typed MCP tools + /mcp route | Authenticated smoke passed across all eight tools |
+| Genie to MCP orchestration | Groq streaming and sequential search, menu, cart, and preview flow passed |
+| Diet, allergen, budget, and ETA policy checks | Unit tests plus live peanut-allergen refusal and high-value confirmation passed |
+| Cart, preview, confirmation, and order lifecycle | Live order preview and two-acknowledgement gate verified; test order cancelled |
+| Persistent per-user chat rate limit | Timestamp serialization corrected and live chat requests verified |
 | Frontend shell and Motion interactions | Implemented; visual/device QA still required |
-| Dedicated Twiggy Neon database | Pending |
-| Migrations applied and dataset seeded | Pending |
-| Authenticated MCP Inspector / smoke test | Pending |
-| 25-intent live evaluation | Pending |
+| Dedicated Twiggy Neon database | Provisioned and reachable |
+| Migrations applied and dataset seeded | Applied; 120 restaurants and 3,000 dishes verified |
+| Authenticated MCP smoke test | All eight tools verified |
+| Gemini secondary provider and pre-first-token fallback | Pending |
+| 25-intent live evaluation | Pending; repeatable full-run evaluation still required |
 | Vercel deployment | Pending |
 
 ## Local verification
 
 Verified on the development workstation at this checkpoint:
 
-- `npm run typecheck` â€” pass
-- `npm run lint` â€” pass
-- `npm test` â€” 12 / 12 pass
-- `npm run build` â€” pass
-- `npm audit --omit=dev` â€” 0 reported production dependency vulnerabilities
-- Local production landing route â€” HTTP 200
-- Unauthenticated `/mcp` â€” HTTP 401, expected
-
-These checks do not establish that Neon, OpenAI, authenticated MCP calls, or production deployment have been integration-tested.
-
+- npm run typecheck - pass
+- npm run lint - pass
+- npm test - 20 / 20 pass
+- Groq SDK streaming and sequential tool test - pass
+- Live chat allergen and high-value confirmation tests - pass
+- Authenticated eight-tool MCP smoke test - pass
+- npm run build - pass
+- Neon migrations and seed counts - pass
 ## Local setup
 
-Prerequisites: Node.js 22 (20.9+ minimum), npm, a dedicated PostgreSQL/Neon database, and an OpenAI API key.
+Prerequisites: Node.js 22 (20.9+ minimum), npm, a dedicated PostgreSQL/Neon database, and a Groq API key.
 
 ```powershell
 npm ci
@@ -133,14 +132,27 @@ npm run build
 npm audit --omit=dev
 ```
 
+Provider verification (with a populated `.env.local` and Groq selected):
+
+```powershell
+npm run llm:smoke
+npm run dev  # in a separate terminal
+npm run groq:app-smoke
+npm run mcp:smoke
+```
+
 ## Environment variables
 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
 | `APP_URL` | Yes for Genie chat | Origin used by the server-side MCP client |
-| `OPENAI_API_KEY` | Yes for live chat | Server-side model provider key |
-| `OPENAI_MODEL` | No | Model name; defaults to `gpt-4.1-mini` |
+| `LLM_PROVIDER` | No | Selects `groq`; Groq is the primary provider |
+| `LLM_MODEL` | No | Optional Groq model override; defaults to `openai/gpt-oss-120b` |
+| `GROQ_API_KEY` | Required when Groq is selected | Server-side Groq API key |
+| `GROQ_REASONING_EFFORT` | No | GPT-OSS reasoning effort; defaults to `low` for interactive tool latency |
+
+
 | `CHAT_RATE_LIMIT_PER_MINUTE` | No | Per-user chat limit; defaults to 12 |
 | `SESSION_TTL_DAYS` | No | Session lifetime; defaults to 30 days |
 | `EVAL_TOKEN_EXPIRY` | No | Expiry timestamp for evaluation bearer tokens |
@@ -150,7 +162,7 @@ npm audit --omit=dev
 | `ORDER_DELIVERED_SECONDS` | No | Order lifecycle threshold |
 | `DB_POOL_SIZE` | No | PostgreSQL pool size |
 
-The authoritative template is [.env.example](.env.example). Never commit `.env.local`, production credentials, or tokens. Configure an account-level provider spend limit before making the application public.
+The authoritative template is [.env.example](.env.example). Groq is the explicit primary provider, configured with `LLM_PROVIDER=groq` and `GROQ_API_KEY`. Cross-provider fallback is not enabled yet; Gemini secondary-provider support is a separate implementation milestone. Never commit `.env.local`, production credentials, or tokens. Configure provider usage limits before making the application public.
 
 ## Docker
 
@@ -178,6 +190,7 @@ docker run --rm --env-file .env.local --entrypoint npm twiggy-genie-tools run db
 | `components/` | Chat, cart, auth, order, and UI components |
 | `src/server/auth/` | Session and bearer-token authentication |
 | `src/server/chat/` | Constraint parsing, MCP client, and rate limiting |
+| `src/server/llm/` | Groq provider selection and provider error handling |
 | `src/server/db/` | Drizzle schema, database client, dataset mapping |
 | `src/server/domain/` | Search, cart, policy, location, and order services |
 | `src/server/mcp/` | MCP request authentication and tool registration |

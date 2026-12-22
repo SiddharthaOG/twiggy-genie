@@ -372,7 +372,7 @@ export async function POST(request: Request) {
     await client?.close().catch(() => undefined);
     const details = classifyLlmError(error);
     const configurationError = error instanceof Error
-      && /GROQ_API_KEY|OPENAI_API_KEY|LLM_PROVIDER/.test(error.message);
+      && /GROQ_API_KEY|LLM_PROVIDER/.test(error.message);
     const status = details.statusCode === 429 ? 429 : 503;
     const code = configurationError ? "LLM_CONFIGURATION_ERROR" : details.code;
     const message = configurationError
