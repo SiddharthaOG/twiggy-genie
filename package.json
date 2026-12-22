@@ -19,7 +19,9 @@
     "llm:smoke": "tsx scripts/groq-provider-smoke.ts",
     "groq:app-smoke": "tsx scripts/groq-application-smoke.ts",
     "test": "tsx --test tests/*.test.ts",
-    "mcp:smoke": "tsx scripts/mcp-smoke.ts"
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts",
+    "llm:gemini-smoke": "tsx scripts/gemini-provider-smoke.ts",
+    "groq:benchmark": "tsx scripts/groq-benchmark.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",

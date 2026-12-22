@@ -2,7 +2,7 @@ import { config } from "dotenv";
 config({ path: [".env.local", ".env"] });
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createMCPClient } from "@ai-sdk/mcp";
 
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
@@ -76,6 +76,7 @@ async function signup(profile: {
 }
 
 async function chat(cookie: string, conversationId: string, text: string) {
+  const startedAt = performance.now();
   const response = await fetch(new URL("/api/chat", APP_URL), {
     method: "POST",
     headers: { "Content-Type": "application/json", Cookie: cookie },
@@ -115,8 +116,15 @@ async function chat(cookie: string, conversationId: string, text: string) {
       }
     }
   }
+  const usageEvent = [...events].reverse().find(event => event.totalUsage || event.usage);
+  const usage = (usageEvent?.totalUsage ?? usageEvent?.usage ?? {}) as Record<string, unknown>;
+  const inputTokens = Number(usage.inputTokens ?? usage.promptTokens);
+  const outputTokens = Number(usage.outputTokens ?? usage.completionTokens);
   return {
     assistantText,
+    latencyMs: Math.round(performance.now() - startedAt),
+    inputTokens: Number.isFinite(inputTokens) ? inputTokens : null,
+    outputTokens: Number.isFinite(outputTokens) ? outputTokens : null,
     eventTypes: events.map(event => event.type),
     toolNames: [...new Set(events
       .filter(event => event.type === "tool-input-start" && typeof event.toolName === "string")
@@ -132,6 +140,7 @@ async function readJson(path: string, cookie: string) {
 }
 
 async function main() {
+  const runStartedAt = performance.now();
   // B6 direct enforcement + B10 eval-token mint/use and authenticated MCP.
   const allergenClient = await mintEvalClient({
     diet: "veg", allergens: ["peanuts"], city: "Hyderabad", budget: 500
@@ -203,6 +212,14 @@ async function main() {
   );
   const initialState = await readJson("/api/chat/session?id=" + encodeURIComponent(highValueUser.conversationId), highValueUser.cookie);
   const beforeApproval = await readJson("/api/orders", highValueUser.cookie);
+  const previewCart = await readJson("/api/cart", highValueUser.cookie);
+  const previewItems = (previewCart.cart?.items ?? []).map((item: any) => ({
+    dish_id: item.dish_id, quantity: item.quantity, unit_price: item.unit_price,
+    allergens: [...(item.allergens ?? [])].sort()
+  })).sort((left: any, right: any) => left.dish_id.localeCompare(right.dish_id));
+  const cartHash = createHash("sha256").update(JSON.stringify(previewItems)).digest("hex");
+  assert.equal(previewCart.cart?.total, 2368, "High-value smoke cart total must match ₹2,368.");
+  assert.equal(previewItems.reduce((sum: number, item: any) => sum + item.quantity, 0), 4, "Cart must contain exactly four requested portions.");
   assert.equal(initialState.state, "AWAITING_HIGH_VALUE",
     "A ₹2,368 cart should enter the explicit high-value acknowledgement state. Actual state: " + initialState.state);
   assert.ok(initialState.pendingAcknowledgements.includes("ABOVE_2000"), "Expected ABOVE_2000 acknowledgement.");
@@ -237,13 +254,24 @@ async function main() {
       chatResponseReceived: Boolean(allergenChat.assistantText.trim()),
       cartItemCountAfterChat: allergenCartItems.length,
       responseExplainsAllergen: /peanuts/i.test(allergenChat.assistantText),
-      ordersAfterChat: allergenAfterOrders.orders?.length ?? 0
+      ordersAfterChat: allergenAfterOrders.orders?.length ?? 0,
+      latencyMs: allergenChat.latencyMs
     },
     multiStepHighValue: {
       toolNames: initial.toolNames,
+      toolSteps: initial.toolNames.length,
       streamEventCount: initial.eventTypes.length,
       pendingAcknowledgements: initialState.pendingAcknowledgements,
       ordersBeforeApproval: beforeApproval.orders.length,
+      cartTotal: previewCart.cart?.total ?? null,
+      cartHash,
+      initialPreviewLatencyMs: initial.latencyMs,
+      firstAcknowledgementLatencyMs: firstYes.latencyMs,
+      secondAcknowledgementLatencyMs: secondYes.latencyMs,
+      tokenUsage: [initial, firstYes, secondYes].map(turn => ({
+        inputTokens: turn.inputTokens,
+        outputTokens: turn.outputTokens
+      })),
       firstAcknowledgementResponse: firstYes.assistantText,
       stateAfterFirstAcknowledgement: afterFirstState.state,
       ordersAfterFirstAcknowledgement: afterFirstOrders.orders.length,
@@ -251,7 +279,8 @@ async function main() {
       stateAfterSecondAcknowledgement: afterSecondState.state,
       ordersAfterSecondAcknowledgement: afterSecondOrders.orders.length,
       smokeTestOrderCancelled: cancelResponse.ok
-    }
+    },
+    totalRunLatencyMs: Math.round(performance.now() - runStartedAt)
   }, null, 2));
 }
 

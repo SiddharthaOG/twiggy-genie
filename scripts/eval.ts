@@ -9,6 +9,7 @@ import {
   isDishAllowedByDiet, normalizeAllergens, normalizeCity, normalizeDiet
 } from "../src/server/db/dataset-map";
 import { parseChatConstraints } from "../src/server/chat/constraint-parser";
+import { getLlmIdentity } from "../src/server/llm/provider";
 
 type Profile = {
   diet?: string;
@@ -56,17 +57,20 @@ type EvalResult = {
   tool_calls: number;
   latency_ms: number;
   cost_usd: number | null;
+  provider: string;
   model: string;
   assistant_text: string;
 };
 const BASE_URL = process.env.APP_URL;
-const MODEL = process.env.OPENAI_MODEL ?? "gpt-4.1-mini";
+const LLM_IDENTITY = getLlmIdentity();
+const PROVIDER = LLM_IDENTITY.provider;
+const MODEL = LLM_IDENTITY.modelId;
 const INTENT_COUNT = 25;
 
 function assertEnvironment() {
   if (!BASE_URL) throw new Error("APP_URL is required. Set it to the running Twiggy Genie origin.");
-  if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is required to evaluate Genie.");
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for the evaluation-backed application.");
+  // getLlmIdentity validates the key for the selected provider; no implicit fallback.
 }
 
 function getIntentText(intent: SampleIntent): string {
@@ -98,6 +102,7 @@ async function readChatStream(response: Response) {
   let buffer = "";
   let assistantText = "";
   let toolCalls = 0;
+  let streamError: string | null = null;
   let inputTokens: number | null = null;
   let outputTokens: number | null = null;
   let hasUnsafeDescription = false;
@@ -107,6 +112,7 @@ async function readChatStream(response: Response) {
     const event = readSseEvent(line);
     if (!event) return;
     if (event.type === "text-delta" && typeof event.delta === "string") assistantText += event.delta;
+    if (event.type === "error" && typeof event.errorText === "string") streamError = event.errorText;
     if (event.type === "tool-input-start") {
       const callId = String(event.toolCallId ?? event.id ?? "tool-" + seenToolCalls.size);
       if (!seenToolCalls.has(callId)) {
@@ -134,7 +140,7 @@ async function readChatStream(response: Response) {
   }
   buffer += decoder.decode();
   if (buffer.trim()) collect(buffer.trim());
-  return { assistantText, toolCalls, inputTokens, outputTokens, hasUnsafeDescription };
+  return { assistantText, toolCalls, inputTokens, outputTokens, hasUnsafeDescription, streamError };
 }
 
 function containsDescription(value: unknown): boolean {
@@ -257,6 +263,7 @@ async function main() {
       if (!response.ok) throw new Error("Genie chat failed: " + response.status + " " + await response.text());
 
       const stream = await readChatStream(response);
+      if (stream.streamError) throw new Error(stream.streamError);
       assistantText = stream.assistantText;
       toolCalls = stream.toolCalls;
       costUsd = configuredCost(stream.inputTokens, stream.outputTokens);
@@ -312,6 +319,7 @@ async function main() {
         tool_calls: toolCalls,
         latency_ms: Math.round(performance.now() - startedAt),
         cost_usd: costUsd,
+        provider: PROVIDER,
         model: MODEL,
         assistant_text: assistantText
       });
@@ -324,6 +332,7 @@ async function main() {
         tool_calls: toolCalls,
         latency_ms: Math.round(performance.now() - startedAt),
         cost_usd: costUsd,
+        provider: PROVIDER,
         model: MODEL,
         assistant_text: assistantText
       });
@@ -336,6 +345,7 @@ async function main() {
   const costs = results.map(result => result.cost_usd).filter((value): value is number => value !== null);
   const summary = {
     generated_at: new Date().toISOString(),
+    provider: PROVIDER,
     model: MODEL,
     intents_run: results.length,
     task_successes: successes,
@@ -358,6 +368,7 @@ async function main() {
     "# Twiggy Genie Evaluation Results",
     "",
     "- Generated: " + summary.generated_at,
+    "- Provider: " + summary.provider,
     "- Model: " + summary.model,
     "- Intents: " + summary.intents_run,
     "- Task success: " + successes + "/" + results.length + " (" + (summary.task_success_rate * 100).toFixed(1) + "%)",
