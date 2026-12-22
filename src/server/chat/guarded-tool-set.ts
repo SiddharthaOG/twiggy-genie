@@ -5,9 +5,17 @@ type ExecutableTool = {
   [key: string]: unknown;
 };
 
+export type ToolExecutionTiming = {
+  toolName: string;
+  executionMs: number;
+  guardrailProcessingMs: number;
+  handled: boolean;
+};
+
 export function wrapToolExecutors<T extends Record<string, unknown>>(
   source: T,
-  onExecuted: (toolName: string, args: Record<string, unknown>, result: unknown) => Promise<boolean>
+  onExecuted: (toolName: string, args: Record<string, unknown>, result: unknown) => Promise<boolean>,
+  onToolTiming?: (timing: ToolExecutionTiming) => void
 ): {
   tools: T;
   isHandled: () => boolean;
@@ -45,8 +53,19 @@ export function wrapToolExecutors<T extends Record<string, unknown>>(
             };
           }
 
+          const executionStartedAt = performance.now();
           const result = await originalExecute(args, options);
-          if (await onExecuted(name, args, result)) handled = true;
+          const executionMs = performance.now() - executionStartedAt;
+          const guardrailStartedAt = performance.now();
+          const wasHandled = await onExecuted(name, args, result);
+          const guardrailProcessingMs = performance.now() - guardrailStartedAt;
+          if (wasHandled) handled = true;
+          onToolTiming?.({
+            toolName: name,
+            executionMs: Math.round(executionMs * 10) / 10,
+            guardrailProcessingMs: Math.round(guardrailProcessingMs * 10) / 10,
+            handled: wasHandled
+          });
           return result;
         } finally {
           release();

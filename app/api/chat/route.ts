@@ -21,7 +21,7 @@ import {
 } from "@/src/server/chat/server-guardrails";
 
 export const runtime = "nodejs";
-export const maxDuration = 180;
+export const maxDuration = 90;
 
 function isProviderOutputChunk(type: string): boolean {
   return [
@@ -366,6 +366,14 @@ export async function POST(request: Request) {
       originalMessages: parsed.data.messages as UIMessage[],
       execute: async ({ writer }) => {
         let firstModelOutput = false;
+        const requestStartedAt = performance.now();
+        const toolTimingEvents: Array<{
+          toolName: string;
+          executionMs: number;
+          guardrailProcessingMs: number;
+          handled: boolean;
+          recordedAtMs: number;
+        }> = [];
 
         const publishServerMessage = async (
           text: string,
@@ -459,6 +467,11 @@ export async function POST(request: Request) {
             return true;
           }
           return false;
+        }, (timing) => {
+          toolTimingEvents.push({
+            ...timing,
+            recordedAtMs: Math.round((performance.now() - requestStartedAt) * 10) / 10
+          });
         });
         const guardedTools = guarded.tools as ToolSet;
 
@@ -469,7 +482,47 @@ export async function POST(request: Request) {
           const selected = providerName === configuredLlm.providerName
             ? configuredLlm
             : createChatModel(providerName);
+          const providerStartedAt = performance.now();
+          let stepStartedAt = providerStartedAt;
+          let stepToolTimingCursor = toolTimingEvents.length;
+          let firstOutputAt: number | null = null;
+          let firstTextAt: number | null = null;
+          let reasoningStartedAt: number | null = null;
+          let reasoningDurationMs = 0;
+          let latencyLogged = false;
+          const stepMetrics: Array<Record<string, unknown>> = [];
           let streamError: unknown;
+
+          const emitLatency = (outcome: string, usage?: unknown) => {
+            if (latencyLogged) return;
+            latencyLogged = true;
+            if (reasoningStartedAt !== null) {
+              reasoningDurationMs += performance.now() - reasoningStartedAt;
+              reasoningStartedAt = null;
+            }
+            const tokenUsage = usage && typeof usage === "object"
+              ? usage as Record<string, unknown> : {};
+            const outputTokenDetails = tokenUsage.outputTokenDetails && typeof tokenUsage.outputTokenDetails === "object"
+              ? tokenUsage.outputTokenDetails as Record<string, unknown> : {};
+            console.info("Genie latency telemetry:", JSON.stringify({
+              schemaVersion: 1,
+              provider: selected.providerName,
+              model: selected.modelId,
+              outcome,
+              requestElapsedMs: Math.round((performance.now() - requestStartedAt) * 10) / 10,
+              providerWallClockMs: Math.round((performance.now() - providerStartedAt) * 10) / 10,
+              timeToFirstOutputMs: firstOutputAt === null ? null : Math.round((firstOutputAt - providerStartedAt) * 10) / 10,
+              timeToFirstTextTokenMs: firstTextAt === null ? null : Math.round((firstTextAt - providerStartedAt) * 10) / 10,
+              reasoningChannelWallClockMs: Math.round(reasoningDurationMs * 10) / 10,
+              totalInputTokens: typeof tokenUsage.inputTokens === "number" ? tokenUsage.inputTokens : null,
+              totalOutputTokens: typeof tokenUsage.outputTokens === "number" ? tokenUsage.outputTokens : null,
+              totalReasoningTokens: typeof tokenUsage.reasoningTokens === "number"
+                ? tokenUsage.reasoningTokens
+                : typeof outputTokenDetails.reasoning === "number" ? outputTokenDetails.reasoning : null,
+              steps: stepMetrics,
+              toolExecutions: toolTimingEvents
+            }));
+          };
 
           console.info("Genie model provider selected:", JSON.stringify({
             provider: selected.providerName,
@@ -493,23 +546,62 @@ export async function POST(request: Request) {
               stepCountIs(8),
               ({ steps }) => guarded.shouldStop(steps)
             ],
-            onStepFinish: ({ stepNumber, toolResults }) => {
-              console.info("Genie model step finished:", JSON.stringify({
+            onStepStart: ({ stepNumber }) => {
+              stepStartedAt = performance.now();
+              console.info("Genie model step started:", JSON.stringify({ stepNumber, provider: selected.providerName, model: selected.modelId }));
+            },
+            onStepFinish: ({ stepNumber, finishReason, toolResults, usage }) => {
+              const finishedAt = performance.now();
+              const stepTools = toolTimingEvents.slice(stepToolTimingCursor);
+              stepToolTimingCursor = toolTimingEvents.length;
+              const usageRecord = usage as unknown as Record<string, unknown>;
+              const outputTokenDetails = usageRecord.outputTokenDetails && typeof usageRecord.outputTokenDetails === "object"
+                ? usageRecord.outputTokenDetails as Record<string, unknown> : {};
+              stepMetrics.push({
                 stepNumber,
+                finishReason,
+                wallClockMs: Math.round((finishedAt - stepStartedAt) * 10) / 10,
+                inputTokens: typeof usageRecord.inputTokens === "number" ? usageRecord.inputTokens : null,
+                outputTokens: typeof usageRecord.outputTokens === "number" ? usageRecord.outputTokens : null,
+                reasoningTokens: typeof usageRecord.reasoningTokens === "number"
+                  ? usageRecord.reasoningTokens
+                  : typeof outputTokenDetails.reasoning === "number" ? outputTokenDetails.reasoning : null,
                 toolNames: toolResults.map((toolResult) => toolResult.toolName),
+                toolExecutionMs: Math.round(stepTools.reduce((sum, event) => sum + event.executionMs, 0) * 10) / 10,
+                guardrailProcessingMs: Math.round(stepTools.reduce((sum, event) => sum + event.guardrailProcessingMs, 0) * 10) / 10,
                 serverGuardrailHandled: guarded.isHandled()
-              }));
+              });
+              console.info("Genie model step finished:", JSON.stringify(stepMetrics[stepMetrics.length - 1]));
+              stepStartedAt = finishedAt;
             },
             onChunk: ({ chunk }) => {
-              if (isProviderOutputChunk(chunk.type)) firstModelOutput = true;
+              const now = performance.now();
+              if (isProviderOutputChunk(chunk.type)) {
+                firstModelOutput = true;
+                if (firstOutputAt === null) firstOutputAt = now;
+              }
+              if (chunk.type === "text-delta" && firstTextAt === null) firstTextAt = now;
+              if (chunk.type === "reasoning-start" && reasoningStartedAt === null) reasoningStartedAt = now;
+              if (chunk.type === "reasoning-delta" && reasoningStartedAt === null) reasoningStartedAt = now;
+              if (chunk.type === "reasoning-end" && reasoningStartedAt !== null) {
+                reasoningDurationMs += now - reasoningStartedAt;
+                reasoningStartedAt = null;
+              }
             },
             onFinish: async ({ text, usage }) => {
+              const usageDetails = usage as unknown as Record<string, unknown>;
+              const outputTokenDetails = usageDetails.outputTokenDetails && typeof usageDetails.outputTokenDetails === "object"
+                ? usageDetails.outputTokenDetails as Record<string, unknown> : {};
               console.info("Genie provider usage:", JSON.stringify({
                 provider: selected.providerName,
                 model: selected.modelId,
                 inputTokens: usage.inputTokens ?? null,
-                outputTokens: usage.outputTokens ?? null
+                outputTokens: usage.outputTokens ?? null,
+                reasoningTokens: typeof usageDetails.reasoningTokens === "number"
+                  ? usageDetails.reasoningTokens
+                  : typeof outputTokenDetails.reasoning === "number" ? outputTokenDetails.reasoning : null
               }));
+              emitLatency("completed", usage);
               const askedClarification = /\?\s*$/.test(text.trim());
               await getDb().update(conversations).set({
                 askedClarification,
@@ -533,6 +625,7 @@ export async function POST(request: Request) {
                 statusCode: details.statusCode,
                 retryAfter: details.retryAfter
               }));
+              emitLatency("provider_error:" + details.code);
             }
           });
 
