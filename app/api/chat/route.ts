@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, generateId, stepCountIs, streamText, type ToolSet, type UIMessage } from "ai";
-import { openai } from "@ai-sdk/openai";
+import { classifyLlmError, createChatModel, llmUserErrorMessage, resolveGroqReasoningEffort } from "@/src/server/llm/provider";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getSessionUser } from "@/src/server/auth/session";
@@ -297,6 +297,8 @@ export async function POST(request: Request) {
 
   let client: Awaited<ReturnType<typeof createGenieMcpClient>>["client"] | undefined;
   try {
+    // Validate the explicitly selected provider and its key before opening MCP.
+    const configuredLlm = createChatModel();
     const connection = await createGenieMcpClient(user.id, conversation.id);
     client = connection.client;
     const tools = injectConstraints(connection.tools as ToolSet, effectiveConstraints);
@@ -320,12 +322,19 @@ export async function POST(request: Request) {
       "If the user speaks in Hinglish, respond naturally in Hinglish."
     ].join("\n");
 
-    const model = openai(process.env.OPENAI_MODEL ?? "gpt-4.1-mini");
+    const model = configuredLlm.model;
     const result = streamText({
       model,
       system,
       messages: await convertToModelMessages(parsed.data.messages as UIMessage[]),
       tools,
+      ...(configuredLlm.providerName === "groq" && configuredLlm.modelId.startsWith("openai/gpt-oss-") ? {
+        providerOptions: {
+          groq: {
+            reasoningEffort: resolveGroqReasoningEffort()
+          }
+        }
+      } : {}),
       maxOutputTokens: 900,
       stopWhen: stepCountIs(8),
       onFinish: async ({ text }) => {
@@ -344,17 +353,41 @@ export async function POST(request: Request) {
         }
         await client?.close().catch(() => undefined);
       },
-      onError: ({ error }) => console.error("Genie stream error:", error instanceof Error ? error.message : "Unknown stream error.")
+      onError: ({ error }) => {
+        const details = classifyLlmError(error);
+        console.error("Genie stream error:", JSON.stringify({
+          provider: configuredLlm.providerName,
+          code: details.code,
+          statusCode: details.statusCode,
+          retryAfter: details.retryAfter
+        }));
+      }
     });
 
     return result.toUIMessageStreamResponse({
-      headers: { "X-Twiggy-Conversation-Id": conversation.id }
+      headers: { "X-Twiggy-Conversation-Id": conversation.id },
+      onError: llmUserErrorMessage
     });
   } catch (error) {
     await client?.close().catch(() => undefined);
-    console.error("Genie chat setup failed:", error instanceof Error ? error.message : "Unknown setup error.");
+    const details = classifyLlmError(error);
+    const configurationError = error instanceof Error
+      && /GROQ_API_KEY|OPENAI_API_KEY|LLM_PROVIDER/.test(error.message);
+    const status = details.statusCode === 429 ? 429 : 503;
+    const code = configurationError ? "LLM_CONFIGURATION_ERROR" : details.code;
+    const message = configurationError
+      ? "The selected model provider is missing its required server configuration."
+      : llmUserErrorMessage(error);
+    console.error("Genie chat setup failed:", JSON.stringify({
+      code,
+      statusCode: details.statusCode,
+      retryAfter: details.retryAfter
+    }));
     return NextResponse.json({
-      error: { code: "CHAT_UNAVAILABLE", message: "Genie could not connect to the ordering service. Please try again." }
-    }, { status: 503 });
+      error: { code, message }
+    }, {
+      status,
+      headers: details.retryAfter ? { "Retry-After": details.retryAfter } : undefined
+    });
   }
 }

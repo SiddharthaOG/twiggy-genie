@@ -16,10 +16,13 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx scripts/seed.ts",
     "eval": "tsx scripts/eval.ts",
+    "llm:smoke": "tsx scripts/groq-provider-smoke.ts",
+    "groq:app-smoke": "tsx scripts/groq-application-smoke.ts",
     "test": "tsx --test tests/*.test.ts",
     "mcp:smoke": "tsx scripts/mcp-smoke.ts"
   },
   "dependencies": {
+    "@ai-sdk/groq": "^4.0.101",
     "@ai-sdk/mcp": "2.0.120",
     "@ai-sdk/openai": "4.0.142",
     "@ai-sdk/react": "4.0.212",
