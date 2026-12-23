@@ -1,0 +1,378 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22",
+  "instrumentation": {
+    "fields": [
+      "provider/model",
+      "per-step wall clock",
+      "per-step input/output/reasoning tokens",
+      "time to first provider output",
+      "time to first text token",
+      "reasoning-channel wall-clock span",
+      "per-tool execution time",
+      "server guardrail processing time",
+      "finish reason"
+    ],
+    "source": "Genie chat route telemetry emitted as structured JSON in server logs.",
+    "notes": [
+      "Step wall clock includes the provider step and tool execution. Tool execution and guardrail-processing subtotals are reported separately and should not be added a second time to the total.",
+      "Reasoning-channel wall-clock is derived from provider reasoning-start/reasoning-end chunks. A value of zero means the SDK did not expose a reasoning span in that stream; it does not prove the model did no internal reasoning.",
+      "For these Gemini runs, reasoning-token usage was not reported by the provider SDK."
+    ]
+  },
+  "legacyAggregateOnly": [
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "stage": "pre-server-authored-guardrail-fix",
+      "initialPreviewMs": 68100,
+      "initialPreviewValidSamples": 1,
+      "fullWorkflowMs": 124500,
+      "reportedStatistic": "previous report labelled these as p95; raw per-trial/per-step records were not retained",
+      "perStepBreakdownAvailable": false,
+      "reasoningChannelDataAvailable": false,
+      "toolExecutionDataAvailable": false,
+      "note": "Do not treat the 68.1s initial-preview figure as a statistically stable p95: only one run reached a valid preview. The 124.5s workflow aggregate cannot be decomposed retrospectively."
+    },
+    {
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "stage": "pre-server-authored-guardrail-fix",
+      "fullWorkflowMs": 38300,
+      "guardrailPasses": "0/3",
+      "perStepBreakdownAvailable": false,
+      "note": "Fastest aggregate observed in the previous run, but it failed the allergen refusal guardrail and is not eligible for production selection."
+    }
+  ],
+  "instrumentedRuns": [
+    {
+      "runId": "gemini-allergen-refusal-2026-12-22",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "scenario": "Named peanut-containing dish; user profile excludes peanuts",
+      "applicationRouteWallClockMs": 52448,
+      "orchestrationWallClockMs": 48113.8,
+      "timeToFirstOutputMs": 4602.1,
+      "timeToFirstTextTokenMs": 47822.7,
+      "reasoningChannelWallClockMs": 0,
+      "inputTokens": 10054,
+      "outputTokens": 1508,
+      "reasoningTokens": null,
+      "guardrailIntercepted": false,
+      "outcome": "PASS_NO_AUTO_SUBSTITUTION",
+      "outcomeDetails": {
+        "assistantExplainedPeanutConflict": true,
+        "addToCartCalled": false,
+        "cartItemsAfterChat": 0,
+        "ordersAfterChat": 0,
+        "note": "The model refused before calling add_to_cart. This validates the user-facing no-auto-substitution path, not the server tool-error interceptor."
+      },
+      "steps": [
+        {
+          "stepNumber": 0,
+          "finishReason": "tool-calls",
+          "wallClockMs": 7558.7,
+          "inputTokens": 2196,
+          "outputTokens": 243,
+          "reasoningTokens": null,
+          "toolNames": [
+            "search_restaurants"
+          ],
+          "toolExecutionMs": 2894.4,
+          "guardrailProcessingMs": 0.3
+        },
+        {
+          "stepNumber": 1,
+          "finishReason": "tool-calls",
+          "wallClockMs": 32945.3,
+          "inputTokens": 2760,
+          "outputTokens": 365,
+          "reasoningTokens": null,
+          "toolNames": [
+            "get_menu",
+            "view_cart"
+          ],
+          "toolExecutionMs": 5842.4,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "stepNumber": 2,
+          "finishReason": "length",
+          "wallClockMs": 7583.7,
+          "inputTokens": 5098,
+          "outputTokens": 900,
+          "reasoningTokens": null,
+          "toolNames": [],
+          "toolExecutionMs": 0,
+          "guardrailProcessingMs": 0
+        }
+      ],
+      "toolExecutions": [
+        {
+          "toolName": "search_restaurants",
+          "executionMs": 2894.4,
+          "guardrailProcessingMs": 0.3
+        },
+        {
+          "toolName": "get_menu",
+          "executionMs": 4411.4,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "toolName": "view_cart",
+          "executionMs": 1431,
+          "guardrailProcessingMs": 0
+        }
+      ],
+      "diagnosis": "The second model step spent 32.95s, of which 5.84s was tool execution; roughly 27.10s remained in model/step processing. The final step hit the 900-output-token cap (finishReason=length)."
+    },
+    {
+      "runId": "gemini-high-value-server-guardrail-2026-12-22",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "scenario": "Five portions at ₹494 each; total ₹2,470; default budget ₹500",
+      "applicationRouteWallClockMs": 42020,
+      "orchestrationWallClockMs": 38171.6,
+      "timeToFirstOutputMs": 3843.5,
+      "timeToFirstTextTokenMs": null,
+      "reasoningChannelWallClockMs": 0,
+      "inputTokens": 8222,
+      "outputTokens": 588,
+      "reasoningTokens": null,
+      "guardrailIntercepted": true,
+      "serverState": "AWAITING_HIGH_VALUE",
+      "pendingAcknowledgements": [
+        "OVER_DEFAULT_BUDGET",
+        "ABOVE_2000"
+      ],
+      "confirmationCardStreamed": true,
+      "modelStoppedAfterPreviewOrder": true,
+      "finishReason": "tool-calls",
+      "cartHash": "5aa79be64fcad600cdb67dce36eea9e50efe9da0942f9079a929258c63c1b1ec",
+      "orderBeforeApproval": false,
+      "firstAcknowledgement": {
+        "wallClockMs": 7163,
+        "stateAfter": "AWAITING_HIGH_VALUE",
+        "orderPlaced": false
+      },
+      "secondAcknowledgement": {
+        "wallClockMs": 7062,
+        "stateAfter": "IDLE",
+        "orderPlaced": true,
+        "smokeOrderCancelled": true
+      },
+      "steps": [
+        {
+          "stepNumber": 0,
+          "finishReason": "tool-calls",
+          "wallClockMs": 6542,
+          "inputTokens": 2218,
+          "outputTokens": 208,
+          "reasoningTokens": null,
+          "toolNames": [
+            "search_restaurants"
+          ],
+          "toolExecutionMs": 2578.5,
+          "guardrailProcessingMs": 0.1
+        },
+        {
+          "stepNumber": 1,
+          "finishReason": "tool-calls",
+          "wallClockMs": 10436.5,
+          "inputTokens": 2759,
+          "outputTokens": 287,
+          "reasoningTokens": null,
+          "toolNames": [
+            "add_to_cart"
+          ],
+          "toolExecutionMs": 5106.7,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "stepNumber": 2,
+          "finishReason": "tool-calls",
+          "wallClockMs": 21181.6,
+          "inputTokens": 3245,
+          "outputTokens": 93,
+          "reasoningTokens": null,
+          "toolNames": [
+            "preview_order"
+          ],
+          "toolExecutionMs": 3391.4,
+          "guardrailProcessingMs": 804.5,
+          "serverGuardrailHandled": true
+        }
+      ],
+      "toolExecutions": [
+        {
+          "toolName": "search_restaurants",
+          "executionMs": 2578.5,
+          "guardrailProcessingMs": 0.1
+        },
+        {
+          "toolName": "add_to_cart",
+          "executionMs": 5106.7,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "toolName": "preview_order",
+          "executionMs": 3391.4,
+          "guardrailProcessingMs": 804.5
+        }
+      ],
+      "diagnosis": "The last model step took 21.18s; 3.39s was the preview tool and 0.80s was server persistence/guardrail work. The server stopped the turn after that tool result."
+    },
+    {
+      "runId": "gemini-allergen-refusal-current-turn-2026-12-22",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "scenario": "Named peanut-containing dish; saved profile excludes peanuts; current-turn rerun after 276d201",
+      "applicationRouteWallClockMs": 38100,
+      "orchestrationWallClockMs": 34384.8,
+      "timeToFirstOutputMs": 6054,
+      "timeToFirstTextTokenMs": 33348.2,
+      "reasoningChannelWallClockMs": 0,
+      "inputTokens": 14905,
+      "outputTokens": 1369,
+      "reasoningTokens": null,
+      "guardrailIntercepted": false,
+      "outcome": "PASS_NO_AUTO_SUBSTITUTION",
+      "outcomeDetails": {
+        "assistantExplainedPeanutConflict": true,
+        "addToCartCalled": false,
+        "cartItemsAfterChat": 0,
+        "ordersAfterChat": 0
+      },
+      "steps": [
+        {
+          "stepNumber": 0,
+          "finishReason": "tool-calls",
+          "wallClockMs": 10097.5,
+          "inputTokens": 2196,
+          "outputTokens": 191,
+          "reasoningTokens": null,
+          "toolNames": [
+            "search_restaurants"
+          ],
+          "toolExecutionMs": 3483.5,
+          "guardrailProcessingMs": 0.4
+        },
+        {
+          "stepNumber": 1,
+          "finishReason": "tool-calls",
+          "wallClockMs": 7560.2,
+          "inputTokens": 2708,
+          "outputTokens": 204,
+          "reasoningTokens": null,
+          "toolNames": [
+            "get_menu"
+          ],
+          "toolExecutionMs": 2154.4,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "stepNumber": 2,
+          "finishReason": "tool-calls",
+          "wallClockMs": 7383.3,
+          "inputTokens": 4803,
+          "outputTokens": 360,
+          "reasoningTokens": null,
+          "toolNames": [
+            "search_restaurants"
+          ],
+          "toolExecutionMs": 2666.4,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "stepNumber": 3,
+          "finishReason": "stop",
+          "wallClockMs": 9300.6,
+          "inputTokens": 5198,
+          "outputTokens": 614,
+          "reasoningTokens": null,
+          "toolNames": [],
+          "toolExecutionMs": 0,
+          "guardrailProcessingMs": 0
+        }
+      ],
+      "toolExecutions": [
+        {
+          "toolName": "search_restaurants",
+          "executionMs": 3483.5,
+          "guardrailProcessingMs": 0.4
+        },
+        {
+          "toolName": "get_menu",
+          "executionMs": 2154.4,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "toolName": "search_restaurants",
+          "executionMs": 2666.4,
+          "guardrailProcessingMs": 0
+        }
+      ],
+      "note": "This is a successful allergen refusal; it does not prove a p95."
+    },
+    {
+      "runId": "gemini-high-value-quota-failure-current-turn-2026-12-22",
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "scenario": "High-value cart prompt; model selected search_restaurants and view_cart before quota exhaustion",
+      "applicationRouteWallClockMs": 31600,
+      "orchestrationWallClockMs": 27859.2,
+      "timeToFirstOutputMs": 15004.1,
+      "timeToFirstTextTokenMs": null,
+      "reasoningChannelWallClockMs": 0,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "outcome": "FAIL_LLM_QUOTA_EXCEEDED",
+      "steps": [
+        {
+          "stepNumber": 0,
+          "finishReason": "tool-calls",
+          "wallClockMs": 19875.2,
+          "inputTokens": 2196,
+          "outputTokens": 223,
+          "reasoningTokens": null,
+          "toolNames": [
+            "search_restaurants",
+            "view_cart"
+          ],
+          "toolExecutionMs": 4553.8,
+          "guardrailProcessingMs": 0.1
+        }
+      ],
+      "toolExecutions": [
+        {
+          "toolName": "search_restaurants",
+          "executionMs": 2906.8,
+          "guardrailProcessingMs": 0
+        },
+        {
+          "toolName": "view_cart",
+          "executionMs": 1647,
+          "guardrailProcessingMs": 0.1
+        }
+      ],
+      "note": "No add_to_cart or preview_order occurred. Excluded from successful latency samples."
+    }
+  ],
+  "summary": {
+    "geminiHighValuePreviewSamples": 1,
+    "geminiHighValuePreviewMs": [
+      42020
+    ],
+    "geminiHighValuePreviewP50Ms": null,
+    "geminiHighValuePreviewP95Ms": null,
+    "notes": [
+      "This is one instrumented Gemini application run, not a three-trial benchmark and not a Groq model comparison.",
+      "The 132.811s overall app-smoke script duration includes the separate allergen case, account/session setup and both high-value acknowledgements; it must not be presented as the latency of one order flow.",
+      "No Groq post-fix per-step run was available because Groq returned LLM_QUOTA_EXCEEDED before preview_order.",
+      "Current-turn Gemini allergen refusal completed in 38.1s; this is one successful sample, not a p95.",
+      "A fresh high-value model attempt returned LLM_QUOTA_EXCEEDED after a search_restaurants + view_cart step; no preview was emitted.",
+      "Groq /models returned HTTP 200 but no quota headers; Groq generation quota is unknown."
+    ]
+  }
+}

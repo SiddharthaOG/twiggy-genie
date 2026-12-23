@@ -58,9 +58,17 @@ export function parseOpenHours(input: string): { startMinutes: number; endMinute
   return { startMinutes, endMinutes };
 }
 
+function evaluationAwareNow(): Date {
+  if (process.env.NODE_ENV !== "production" && process.env.EVAL_NOW) {
+    const fixed = new Date(process.env.EVAL_NOW);
+    if (Number.isFinite(fixed.getTime())) return fixed;
+  }
+  return new Date();
+}
+
 export function restaurantIsOpenNow(
   restaurant: Pick<DatasetRestaurant, "is_open" | "open_hours">,
-  now = new Date()
+  now = evaluationAwareNow()
 ): boolean {
   if (!restaurant.is_open) return false;
   let hours: { startMinutes: number; endMinutes: number };

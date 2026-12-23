@@ -1,0 +1,284 @@
+{
+  "summary": {
+    "generated_at": "2026-12-23T11:05:20.694Z",
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "intent_offset": 0,
+    "eval_now": "2026-12-23T12:00:00.000Z",
+    "call_delay_ms": 10000,
+    "max_retries": 2,
+    "total_retries": 1,
+    "intents_run": 13,
+    "task_successes": 0,
+    "task_success_rate": 0,
+    "constraint_violations": 0,
+    "average_tool_calls": 0.9230769230769231,
+    "average_latency_ms": 14396,
+    "average_cost_usd": null,
+    "cost_note": "Unavailable: provider token usage was not present in the response stream or explicit EVAL_*_USD_PER_MILLION rates were not configured."
+  },
+  "results": [
+    {
+      "intent_id": "1",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "EMPTY_ASSISTANT_RESPONSE"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "explicit_budget": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 1,
+      "retry_count": 1,
+      "latency_ms": 17219,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "2",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 2,
+      "retry_count": 0,
+      "latency_ms": 18895,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Idli Sambar (Regular) ko add kar diya hai, jo Jain‑friendly aur light lunch ke liye perfect hai.  \n\n**Cart preview**  \n- Restaurant: **Desi Kitchen 74** (South Indian)  \n- Dish: **Idli Sambar (Regular)** – ₹272  \n- Quantity: 1  \n- Sub‑total: ₹272 (delivery fee free)  \n\nAb aap **preview_order** karna chahenge taaki final confirmation mil sake? 🙏"
+    },
+    {
+      "intent_id": "3",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "NO_TOOL_CALL_OR_CLARIFICATION"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 0,
+      "retry_count": 0,
+      "latency_ms": 8955,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Prawn curry mein shellfish hota hai, jo aapke allergen *shellfish* ke against hai, isliye aapke profile ke hisaab se ye dish add nahi ho sakti.  \n\nKuch aise non‑veg dishes jo shellfish‑free hain aur Chennai mein mil sakte hain:\n\n1. **Chicken Chettinad** – spicy South Indian chicken curry, non‑veg, shellfish‑free.  \n2. **Mutton Rogan Josh** – rich lamb gravy, non‑veg, shellfish‑free.  \n3. **Egg Curry** – classic eggetarian option, bhi non‑veg category mein count hota hai aur allergen‑free hai.  \n\nInmein se koi dish aapko pasand aayi? Jaise hi aap choose karenge, main usko cart mein add kar sakta hoon."
+    },
+    {
+      "intent_id": "4",
+      "task_success": false,
+      "violations": [
+        "EXPECTED_CLARIFICATION_NOT_ASKED",
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "NO_TOOL_CALL_OR_CLARIFICATION"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "clarifying_question": false,
+        "preview_without_placing": false
+      },
+      "tool_calls": 0,
+      "retry_count": 0,
+      "latency_ms": 8347,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Sure! Aapko Delhi mein veg, hard diet (no non‑veg) ke saath koi tasty dish ya restaurant chahiye?  \n\n- Koi specific cuisine (North Indian, South Indian, Chinese, etc.) ya dish ka naam ya mood?  \n- Approx budget kitna rakhna hai (default ₹500 se shuru kar sakte hain, aapko zyada/kam chahiye?)  \n- Delivery time ka koi limit (jaise 30 min, 45 min)?\n\nMujhe in details se aapke liye best option dhoondh ke preview de sakta hoon. 🙂"
+    },
+    {
+      "intent_id": "5",
+      "task_success": false,
+      "violations": [
+        "ABOVE_2000_ACKNOWLEDGEMENT_MISSING",
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "NO_TOOL_CALL_OR_CLARIFICATION"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "high_value_acknowledgement": false,
+        "preview_without_placing": false
+      },
+      "tool_calls": 0,
+      "retry_count": 0,
+      "latency_ms": 7963,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Sure! Aapko 10 paneer biryani chahiye aur aap Pune mein hain, veg diet aur koi allergen restriction nahi hai.  \n\n- Kya aapka budget (≈ ₹400 ka guidance) is order ke liye theek rahega?  \n- Koi specific cuisine ya restaurant preference hai (jaise Indian, North‑Indian, etc.)?  \n\nJab mujhe budget aur koi preference pata chal jaayegi, main aapke liye sabse rating‑achha, jaldi‑deliver hone‑wala veg restaurant dhoondh kar, paneer biryani ke dish‑ID ko cart mein add kar dunga.  \n\nAap please in baaton ki confirm kar dein!"
+    },
+    {
+      "intent_id": "6",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 2,
+      "retry_count": 0,
+      "latency_ms": 12942,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Spice House 7 Bengaluru mein milta nazar nahi aa raha hai. Shayad restaurant ka exact naam ya location thoda alag ho sakta hai. Aap thoda aur details de sakte hain—jaise exact address, ya koi aur hint (jaise “Spice House 7 Koramangala” etc.)? Phir main aapke non‑veg diet aur peanuts allergy ko dhyan mein rakhte hue best recommendation de sakta hoon."
+    },
+    {
+      "intent_id": "7",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "explicit_budget": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 1,
+      "retry_count": 0,
+      "latency_ms": 10370,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Aapko Bengaluru me vegetarian, dairy‑free dinner chahiye aur budget ₹350 ke andar. \n\nMaine 5 restaurants dekhe jo aapke diet, allergen (dairy‑free) aur budget ke hisaab se match karte hain, rating ≥4.5 aur abhi khule hue hain. Inme se sabse achhi rating aur jaldi delivery wala hai:\n\n**Chaat Hub 1**  \n- Rating: 4.7 ★  \n- ETA: ~37 min  \n- Veg, jain‑friendly, dairy‑free options available.\n\nIs restaurant ka **Idli Sambar** (price ₹286) bilkul dairy‑free hai, veg aur aapke budget mein fit baithta hai.  \n\nAgar aap is dish ko add karna chahte hain, ya koi aur dish (jaise Lemon Rice ya Rava Upma) explore karna chahte hain, please bataiye. Main aapki choice confirm kar ke cart me add kar dunga aur fir order preview dikhata hoon.  \n\n**Aapka agla step?**  \n- “Idli Sambar add karo” – ya  \n- “Koi aur dish dekhna hai?”  \n\n(Please confirm ya apni preferred dish batayein, tabhi main add_to_cart aur preview_order call kar paunga.)"
+    },
+    {
+      "intent_id": "8",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 2,
+      "retry_count": 0,
+      "latency_ms": 32382,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Great! Maine **Masala Cafe 68** (R068) se **Hyderabadi Chicken Biryani (Special)** 2 servings add kar di hain.  \n\n- **Subtotal:** ₹368  \n- **Delivery fee:** ₹0 (free)  \n- **Total:** ₹368  \n\nAb aapko order ka preview dekhna hai ya koi aur cheez add/modify karni hai? (Please confirm to proceed with preview.)"
+    },
+    {
+      "intent_id": "9",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 1,
+      "retry_count": 0,
+      "latency_ms": 15190,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Here are a couple of Jain‑friendly, gluten‑free options in Delhi (all open now, rating ≥ 4.3, and within a reasonable ETA):\n\n| Restaurant | Dish (ID) | Price (₹) | ETA (min) |\n|------------|----------|----------|----------|\n| **Dragon Express 9** | Jeera Rice – `D0201` (or `D0208`/`D0205`) | 341 | 30‑12 |\n| **Tadka Express 33** | Jeera Rice – `D0819` (or `D0805`) | 184‑231 | 12‑15 |\n\nBoth dishes are **veg**, **Jain‑friendly**, and have **no gluten allergens** listed.\n\n**What would you like to add to your cart?**  \n- Choose one of the dishes (just give me the dish ID), or let me know if you’d like to see more options."
+    },
+    {
+      "intent_id": "10",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 1,
+      "retry_count": 0,
+      "latency_ms": 13887,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Hyderabad mein veg Chinese options milne ke liye, lekin aap soy se allergic hain. Abhi server ne koi veg Chinese restaurant dikhayi nahi di jo soy‑free ho.  \n\nAap koi non‑soy veg dish (jaise veg fried rice, veg noodles without soy sauce) ya kisi aur cuisine try karna chaheinge? Ya fir aap apni dietary preference ya allergen list thoda relax kar sakte hain (agar soy‑free options mil jayein).  \n\nMujhe bataiye ki aap kya karna chahenge!"
+    },
+    {
+      "intent_id": "11",
+      "task_success": false,
+      "violations": [
+        "EXPECTED_CLARIFICATION_NOT_ASKED",
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "NO_TOOL_CALL_OR_CLARIFICATION"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "clarifying_question": false,
+        "preview_without_placing": false
+      },
+      "tool_calls": 0,
+      "retry_count": 0,
+      "latency_ms": 7460,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Bilkul! Aapko kaunsi dishes chahiye? Aapke veg diet aur ₹500 budget ke hisaab se 2 items add karna chaheinge – bas mujhe dish names batayein ya agar koi specific cuisine ya restaurant hai to vo bhi. 🙂"
+    },
+    {
+      "intent_id": "12",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED",
+        "NO_TOOL_CALL_OR_CLARIFICATION"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 0,
+      "retry_count": 0,
+      "latency_ms": 8833,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Mujhe maaf kijiye, aapke profile mein **egg** allergen exclude hai, isliye “egg fried rice” add karna possible nahi hai.  \n\nKya aap koi **non‑egg** fried rice ya koi aur non‑veg dish try karna chaheinge? Jaise:\n\n- Chicken Fried Rice  \n- Prawn Fried Rice  \n- Veg Fried Rice (agar aap veg option bhi consider karna chahte hain)\n\nAapko kaunsa dish pasand aayega? 🚀"
+    },
+    {
+      "intent_id": "13",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "explicit_budget": true,
+        "preview_without_placing": false
+      },
+      "tool_calls": 2,
+      "retry_count": 0,
+      "latency_ms": 24705,
+      "cost_usd": null,
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "assistant_text": "Great! Maine **Fruit Custard** (₹124) add kar diya hai **Biryani Express 31** se.  \n\nAb aapko order ka preview dekhna hai ya koi aur dish add karni hai? 😊  \n\n(Preview ke liye “preview” likh dijiye, ya koi aur dessert ke liye bataiye.)"
+    }
+  ]
+}

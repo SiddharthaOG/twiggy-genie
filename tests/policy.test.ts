@@ -33,12 +33,15 @@ test("Jain diet requires a vegetarian Jain-friendly dish", () => {
 
 test("allergen conflict blocks and unknown allergen data fails closed", () => {
   assert.throws(
-    () => assertDishAllowed({ vegType: "veg", jainFriendly: true, allergens: ["peanuts"] }, { diet: "veg", exclude_allergens: ["peanuts"] }),
+    () => assertDishAllowed({ name: "Peanut Chikki", vegType: "veg", jainFriendly: true, allergens: ["peanuts"] }, { diet: "veg", exclude_allergens: ["peanuts"] }),
     (error) => error instanceof DomainError && error.code === "ALLERGEN_CONFLICT"
+      && error.details?.dishName === "Peanut Chikki"
+      && error.details.allergens?.includes("peanuts")
   );
   assert.throws(
-    () => assertDishAllowed({ vegType: "veg", jainFriendly: true, allergens: null }, { diet: "veg", exclude_allergens: ["dairy"] }),
+    () => assertDishAllowed({ name: "Unknown Snack", vegType: "veg", jainFriendly: true, allergens: null }, { diet: "veg", exclude_allergens: ["dairy"] }),
     (error) => error instanceof DomainError && error.code === "ALLERGEN_DATA_UNKNOWN"
+      && error.details?.dishName === "Unknown Snack"
   );
 });
 
@@ -71,6 +74,23 @@ test("budget acknowledgements remain separate from explicit budget limits", () =
     () => acknowledgementsForOrder(301, 500, 300),
     (error) => error instanceof DomainError && error.code === "BUDGET_EXCEEDED"
   );
+});
+
+test("EVAL_NOW fixes opening-hours time outside production only", () => {
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousEvalNow = process.env.EVAL_NOW;
+  try {
+    Reflect.set(process.env, "NODE_ENV", "test");
+    process.env.EVAL_NOW = "2026-12-21T06:30:00.000Z";
+    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), true);
+    process.env.EVAL_NOW = "2026-12-21T18:00:00.000Z";
+    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), false);
+  } finally {
+    if (previousNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
+    else Reflect.set(process.env, "NODE_ENV", previousNodeEnv);
+    if (previousEvalNow === undefined) delete process.env.EVAL_NOW;
+    else process.env.EVAL_NOW = previousEvalNow;
+  }
 });
 
 test("opening hours support daytime, overnight and closed flags", () => {

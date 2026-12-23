@@ -21,17 +21,32 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json());
-  if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message }, { status: 400 });
+  const isForm = !(request.headers.get("content-type") ?? "").includes("application/json");
+  const raw = isForm ? Object.fromEntries(await request.formData()) : await request.json();
+  const form = raw as Record<string, FormDataEntryValue | unknown>;
+  const normalized = isForm ? {
+    ...form,
+    allergens: String(form.allergens ?? "").split(",").map((value) => value.trim()).filter(Boolean),
+    budget: Number(form.budget ?? 500)
+  } : raw;
+  const parsed = schema.safeParse(normalized);
+  if (!parsed.success) {
+    const error = parsed.error.issues[0]?.message ?? "Invalid signup details.";
+    return isForm ? new NextResponse(error, { status: 400 }) : NextResponse.json({ error }, { status: 400 });
+  }
   const city = normalizeCity(parsed.data.city);
   if (!SUPPORTED_CITIES.includes(city as (typeof SUPPORTED_CITIES)[number])) {
-    return NextResponse.json({ error: "City is not serviceable." }, { status: 400 });
+    return isForm ? new NextResponse("City is not serviceable.", { status: 400 }) : NextResponse.json({ error: "City is not serviceable." }, { status: 400 });
   }
   const center = await getCityCenter(city);
-  if (!center) return NextResponse.json({ error: "Restaurant data is not seeded." }, { status: 503 });
+  if (!center) {
+    return isForm ? new NextResponse("Restaurant data is not seeded.", { status: 503 }) : NextResponse.json({ error: "Restaurant data is not seeded." }, { status: 503 });
+  }
   const email = parsed.data.email.toLowerCase();
   const [existing] = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-  if (existing) return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
+  if (existing) {
+    return isForm ? new NextResponse("An account with this email already exists.", { status: 409 }) : NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });
+  }
 
   const passwordHash = await hashPassword(parsed.data.password);
   const [user] = await getDb().insert(users).values({
@@ -43,5 +58,6 @@ export async function POST(request: Request) {
     lat: center.lat, lng: center.lng
   });
   await createSession(user.id);
+  if (isForm) return NextResponse.redirect(new URL("/onboarding", request.url), 303);
   return NextResponse.json({ user: { id: user.id, name: parsed.data.name, email } }, { status: 201 });
 }

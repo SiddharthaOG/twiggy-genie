@@ -49,3 +49,9 @@ Thumbs.db
 
 # Local diagnostic reports (the existing baseline report remains tracked)
 reports/
+
+# Temporary browser/CDP diagnostics and raw local harness dumps
+scripts/cdp-*.mjs
+reports-hinglish-compact.json
+evals/results-*.json
+evals/results-*.md

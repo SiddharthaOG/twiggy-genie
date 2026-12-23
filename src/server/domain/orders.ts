@@ -61,9 +61,9 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
     const [restaurant] = await tx.select().from(restaurants)
       .where(eq(restaurants.id, lockedCart.restaurantId)).limit(1);
     if (!restaurant) throw new DomainError("RESTAURANT_NOT_FOUND", "Restaurant does not exist.");
-    if (restaurant.city !== profile.city) throw new DomainError("NOT_SERVICEABLE", "Restaurant is outside the profile city.");
+    if (restaurant.city !== profile.city) throw new DomainError("NOT_SERVICEABLE", "Restaurant is outside the profile city.", { city: profile.city, restaurantName: safeName(restaurant.name) });
     if (!restaurantIsOpenNow({ is_open: restaurant.isOpen, open_hours: restaurant.openHours })) {
-      throw new DomainError("RESTAURANT_CLOSED", "This restaurant is not accepting orders right now.");
+      throw new DomainError("RESTAURANT_CLOSED", "This restaurant is not accepting orders right now.", { restaurantName: safeName(restaurant.name) });
     }
 
     const rows = await loadCartRows(tx, lockedCart.id);
@@ -71,6 +71,7 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
     const constraints = mergeConstraints(profile, lockedCart.constraints as EffectiveConstraints, current);
     for (const item of rows) {
       assertDishAllowed({
+        name: item.name,
         vegType: item.vegType as VegType,
         jainFriendly: item.jainFriendly,
         allergens: item.allergens
@@ -111,6 +112,7 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
       await tx.update(conversations).set({
         state: acknowledgements.length > 0 ? "AWAITING_HIGH_VALUE" : "AWAITING_CONFIRMATION",
         pendingConfirmationId: confirmation.id, pendingCartHash: hash,
+        pendingRequiresHighValue: acknowledgements.length > 0,
         pendingAcknowledgements: acknowledgements, updatedAt: new Date()
       }).where(eq(conversations.id, pendingConversationId));
     }

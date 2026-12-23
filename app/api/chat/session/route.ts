@@ -23,6 +23,7 @@ export async function GET(request:Request) {
   if(!parsed.success) return NextResponse.json({error:{code:"VALIDATION_ERROR"}},{status:400});
   const [row]=await getDb().select({
     id:conversations.id,state:conversations.state,
+    pendingRequiresHighValue:conversations.pendingRequiresHighValue,
     pendingAcknowledgements:conversations.pendingAcknowledgements,
     askedClarification:conversations.askedClarification
   }).from(conversations).where(and(eq(conversations.id,parsed.data.id),eq(conversations.userId,user.id))).limit(1);
