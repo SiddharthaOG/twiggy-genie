@@ -71,3 +71,8 @@ The 38.1s allergen refusal is dominated by four model steps: 10.10s, 9.30s, 7.56
 Preparation changes are now local: Gemini thinking level minimal; view_cart removed only from Genie's model toolset; compatible search menu previews are used directly; system prompt source reduced to 58.2% and aggregate tool descriptions to 49.3% of their prior sizes; profile, conversation and active-cart pre-work runs concurrently. Groq GPT-OSS 120B remains at low because its SDK model catalogue marks reasoning as always and maps none to lowest effort, not off.
 
 These are code changes, not benchmark results. No post-change provider generation was attempted while the previous quota state was exhausted. Fresh-quota 3-trial comparisons, GPT-OSS 20B guardrail retest and defensible p50/p95 remain pending for 23 December morning IST. Keep maxDuration at 90 seconds until p95 ? 1.5 can be calculated from comparable samples.
+
+
+## 23 December pre-benchmark provider check
+
+The installed @ai-sdk/google 4.0.148 accepts the thinkingLevel schema but Gemini 4 Hydrogen rejects minimal at runtime with HTTP 400. The supported Hydrogen levels are LOW, MEDIUM, HIGH (default), and XHIGH; thinking_budget is also rejected. The lowest supported level is LOW. The application was corrected to providerOptions.google.thinkingConfig.thinkingLevel = low. A short generation returned 8 in 3.289s and the instrumented HTTP body contained thinkingConfig.thinkingLevel = low. Google usage reported 50 input + 42 output tokens (92 total); the AI SDK exposed no separate reasoning-token count. This short one-turn prompt is not comparable to the 38.1s / 42.02s multi-step application runs and does not establish reduced reasoning-token volume or p95.
