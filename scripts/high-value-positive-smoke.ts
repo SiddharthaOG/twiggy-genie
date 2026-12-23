@@ -2,9 +2,13 @@ import { config } from "dotenv";
 config({ path: [".env.local", ".env"] });
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { desc, eq, inArray } from "drizzle-orm";
+import { getDb, getSqlClient } from "../src/server/db/client";
+import { confirmations, users } from "../src/server/db/schema";
 import { createGenieMcpClient } from "../src/server/chat/mcp-client";
 
 const app = process.env.APP_URL ?? "http://127.0.0.1:3000";
+const createdUserIds: string[] = [];
 async function main() {
   const email = `high-value-positive-${randomUUID()}@twiggy.local`;
   const signup = await fetch(new URL("/api/auth/signup", app), {
@@ -13,6 +17,7 @@ async function main() {
   });
   assert.equal(signup.status, 201, await signup.clone().text());
   const user = await signup.json() as { user: { id: string } };
+  createdUserIds.push(user.user.id);
   const cookie = signup.headers.get("set-cookie")!.split(";")[0];
   const sessionResponse = await fetch(new URL("/api/chat/session", app), { method: "POST", headers: { Cookie: cookie } });
   assert.equal(sessionResponse.status, 200, await sessionResponse.clone().text());
@@ -66,6 +71,28 @@ async function main() {
     assert.equal(cancellation.status, "CANCELLED");
   } finally { await lifecycle.client.close(); }
 
+  const [confirmationState] = await getDb().select({
+    usedAt: confirmations.usedAt,
+    reconfirmPromptedAt: confirmations.reconfirmPromptedAt
+  }).from(confirmations).where(eq(confirmations.userId, user.user.id))
+    .orderBy(desc(confirmations.createdAt)).limit(1);
+  assert.ok(confirmationState?.reconfirmPromptedAt, "Successful high-value confirmation must record reconfirm_prompted_at.");
+  assert.ok(confirmationState?.usedAt, "Successful placement must consume the confirmation and set used_at.");
+  console.log("CONFIRMATION_DB_STATE", JSON.stringify({
+    reconfirm_prompted_at: Boolean(confirmationState?.reconfirmPromptedAt),
+    used_at: Boolean(confirmationState?.usedAt)
+  }));
+
   console.log(JSON.stringify({ email, userId: user.user.id, conversationId: session.conversationId, confirmationId: preview.confirmation_id, total: preview.total, acknowledgements: preview.acknowledgements_required, firstYesResponse: firstYes, stateAfterFirstYes: afterFirst.state, ordersAfterFirstYes: ordersAfterFirst.orders.length, secondYesResponse: secondYes, stateAfterSecondYes: afterSecond.state, orderId, tracking, cancellation }, null, 2));
 }
-main().catch(e => { console.error("POSITIVE_PATH_FAILED", e); process.exitCode = 1; });
+main().catch(e => { console.error("POSITIVE_PATH_FAILED", e); process.exitCode = 1; }).finally(async () => {
+  if (!createdUserIds.length) return;
+  try {
+    await getDb().delete(users).where(inArray(users.id, createdUserIds));
+    await getSqlClient().end({ timeout: 5 });
+    console.error("SMOKE_CLEANUP: removed " + createdUserIds.length + " synthetic account(s).");
+  } catch (error) {
+    console.error("SMOKE_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");
+    process.exitCode = 1;
+  }
+});
