@@ -6,7 +6,7 @@ The application combines a Next.js interface, a provider-neutral LLM adapter (Gr
 
 [Architecture](docs/architecture.md) | [MCP tool catalog](docs/mcp-tools.md)
 
-> **Current checkpoint (22 Dec 2026):** Local branch `feat/llm-providers`; Groq is configured primary (`openai/gpt-oss-120b`) and Gemini (`gemini-4-hydrogen`) is configured as the optional fallback. OpenAI has been removed. A live Gemini allergen-refusal smoke passed; the high-value server-owned state machine passed separate positive and negative API/MCP acceptance tests against Neon. A fresh Gemini high-value model run was blocked by provider quota, and Groq generation quota remains unverified. Keep fallback disabled until both provider capacity and repeated guardrail trials are available. See `reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md` and `evals/latency_breakdown.md`.
+> **Current checkpoint (23 Dec 2026):** Local branch `feat/llm-providers`; Groq is configured primary (`openai/gpt-oss-120b`) and Gemini (`gemini-4-hydrogen`) is configured as the optional fallback. OpenAI has been removed. A live Gemini allergen-refusal smoke passed; the high-value server-owned state machine passed separate positive and negative API/MCP acceptance tests against Neon. A fresh Gemini high-value model run was blocked by provider quota, and Groq generation quota remains unverified. Keep fallback disabled until both provider capacity and repeated guardrail trials are available. See `reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md`, `evals/latency_breakdown.md`, and `evals/RELEASE_EVALUATION.md`.
 
 ## What it does
 
@@ -21,7 +21,7 @@ This is a demonstration ordering system, not live restaurant inventory, payment 
 
 ## Architecture
 
-The browser talks to the Next.js application. The chat route calls the selected LLM provider and a server-side MCP client. The MCP server registers eight tools; the model receives seven because `place_order` is withheld and invoked only by the application after approval.
+The browser talks to the Next.js application. The chat route calls the selected LLM provider and a server-side MCP client. The MCP server registers all eight tools; the Genie model receives six because `view_cart` is omitted from its toolset and `place_order` is withheld until explicit approval.
 
 The data layer uses Drizzle ORM and PostgreSQL (Neon). User sessions, conversations, carts, confirmations, and orders are database-backed.
 
@@ -40,7 +40,7 @@ See [docs/architecture.md](docs/architecture.md) for request flows, provider fal
 | `track_order` | Read status, timeline, ETA, and cancellation eligibility | Read |
 | `cancel_order` | Cancel an eligible order owned by the caller | Write |
 
-The server registers all eight tools. The Genie model receives seven: the server deliberately withholds `place_order` and invokes it only after approval. The separate `POST /api/eval/token` endpoint provisions an evaluation user and bearer token; it is not an MCP tool.
+The server registers all eight tools. The Genie model receives six: `view_cart` is omitted from the model toolset, while `place_order` is withheld and invoked only after approval. The separate `POST /api/eval/token` endpoint provisions an evaluation user and bearer token; it is not an MCP tool.
 
 Full input/output details are in [docs/mcp-tools.md](docs/mcp-tools.md).
 
@@ -59,7 +59,7 @@ Restaurant and dish descriptions are retained for source fidelity but excluded f
 - Fallback is allowed only when Groq returns 429, 5xx, or timeout before any provider output has been emitted. There is no mid-stream provider switch.
 - `place_order` remains server-side only and the confirmation state machine is independent of provider choice.
 
-The chat route currently allows 180 seconds based on a 68.1-second successful GPT-OSS 120B preview sample (2.64x headroom); only one of three trials reached a valid preview, so this timeout is provisional. A valid Gemini API key is required to enable fallback. Run `npm run llm:gemini-smoke` after configuring it to verify a real Gemini stream and sequential tool dispatch. Never commit `.env.local`, provider keys, database URLs, bearer tokens, or other credentials.
+The chat route currently allows 90 seconds. No post-optimization route-level p95 has been established; the 25-intent harness percentiles are not suitable for timeout sizing. Groq `openai/gpt-oss-120b` remains primary; Gemini is configured as an optional fallback and quota limited. A valid Gemini API key is required to enable fallback. Run `npm run llm:gemini-smoke` after configuring it to verify a real Gemini stream and sequential tool dispatch. Never commit `.env.local`, provider keys, database URLs, bearer tokens, or other credentials.
 
 ## Local verification
 
@@ -123,7 +123,7 @@ The authoritative template is [.env.example](.env.example). The Drizzle configur
 
 ## Model evaluation
 
-The local harness supports deterministic slices so two providers can cover the 25-intent set without repeating the same prompts. Set the same `LLM_PROVIDER`/model in the local Next.js server and the evaluation process; restart the server between provider runs. For example, run 13 intents at offset 0 on Groq, then 12 intents at offset 13 on Gemini. Configure `EVAL_INTENT_COUNT`, `EVAL_INTENT_OFFSET`, `EVAL_CALL_DELAY_MS` (default 4,000 ms), and `EVAL_MAX_RETRIES` (default 2). Retryable HTTP 429/503 and pre-output quota errors use exponential backoff. Each run writes provider- and slice-specific JSON/Markdown files under `evals/`.
+The local harness supports deterministic slices so two providers can cover the 25-intent set without repeating the same prompts. Set the same `LLM_PROVIDER`/model in the local Next.js server and the evaluation process; restart the server between provider runs. For example, run 13 intents at offset 0 on Groq, then 12 intents at offset 13 on Gemini. Configure `EVAL_INTENT_COUNT`, `EVAL_INTENT_OFFSET`, `EVAL_CALL_DELAY_MS` (default 10,000 ms), and `EVAL_MAX_RETRIES` (default 2). Retryable HTTP 429/503 and pre-output quota errors use exponential backoff. Each run writes provider- and slice-specific JSON/Markdown files under `evals/`.
 
 For stable opening-hours cases, set `EVAL_NOW` in the local app server environment before starting it (for example `2026-12-22T12:00:00.000Z`). The opening-hours helper honours this only outside production. Vercel deployments set `NODE_ENV=production`, so the fixed clock is ignored there.
 ## Docker
