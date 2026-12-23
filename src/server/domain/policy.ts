@@ -1,8 +1,22 @@
 import { normalizeAllergens, type Diet, type VegType, isDishAllowedByDiet } from "../db/dataset-map";
 import type { EffectiveConstraints } from "../db/schema";
 
+export type DomainErrorDetails = {
+  dishName?: string;
+  allergens?: string[];
+  diet?: string;
+  amount?: number;
+  budget?: number;
+  city?: string;
+  restaurantName?: string;
+};
+
 export class DomainError extends Error {
-  constructor(public readonly code: string, message: string) {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly details?: DomainErrorDetails
+  ) {
     super(message);
     this.name = "DomainError";
   }
@@ -41,20 +55,28 @@ export function mergeConstraints(
 }
 
 export function assertDishAllowed(
-  dish: { vegType: VegType; jainFriendly: boolean; allergens: string[] | null },
+  dish: { name?: string; vegType: VegType; jainFriendly: boolean; allergens: string[] | null },
   constraints: EffectiveConstraints
 ): void {
   const diet = constraints.diet ?? "nonveg";
   if (!isDishAllowedByDiet(dish.vegType, dish.jainFriendly, diet)) {
-    throw new DomainError("DIET_VIOLATION", "This dish does not satisfy the user's dietary rules.");
+    throw new DomainError("DIET_VIOLATION", "This dish does not satisfy the user's dietary rules.", {
+      dishName: dish.name,
+      diet
+    });
   }
   const blocked = constraints.exclude_allergens ?? [];
   if (blocked.length > 0 && !Array.isArray(dish.allergens)) {
-    throw new DomainError("ALLERGEN_DATA_UNKNOWN", "This dish has no verified allergen data and cannot be added.");
+    throw new DomainError("ALLERGEN_DATA_UNKNOWN", "This dish has no verified allergen data and cannot be added.", {
+      dishName: dish.name
+    });
   }
   const intersection = blocked.filter((item) => (dish.allergens ?? []).includes(item));
   if (intersection.length > 0) {
-    throw new DomainError("ALLERGEN_CONFLICT", "This dish conflicts with one or more declared allergens.");
+    throw new DomainError("ALLERGEN_CONFLICT", "This dish conflicts with one or more declared allergens.", {
+      dishName: dish.name,
+      allergens: intersection
+    });
   }
 }
 
@@ -70,7 +92,10 @@ export function acknowledgementsForOrder(
   explicitMaxTotal?: number
 ): string[] {
   if (explicitMaxTotal !== undefined && total > explicitMaxTotal) {
-    throw new DomainError("BUDGET_EXCEEDED", "The order total exceeds the budget stated for this order.");
+    throw new DomainError("BUDGET_EXCEEDED", "The order total exceeds the budget stated for this order.", {
+      amount: total,
+      budget: explicitMaxTotal
+    });
   }
   const acknowledgements: string[] = [];
   if (explicitMaxTotal === undefined && total > profileDefaultBudget) {

@@ -4,9 +4,9 @@ import { motion, useReducedMotion } from "motion/react";
 
 export function ConstraintChip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "green" | "amber" }) {
   const reduceMotion = useReducedMotion();
-  const colors = tone === "green" ? "bg-[#2a9d8f]/10 text-[#267c72]"
-    : tone === "amber" ? "bg-[#fb8500]/12 text-[#9b4b00]"
-    : "bg-[#1b1410]/5 text-[#655548]";
+  const colors = tone === "green" ? "bg-[var(--tw-basil)]/10 text-[var(--tw-basil)]"
+    : tone === "amber" ? "bg-[var(--tw-action)]/12 text-[var(--tw-action-hover)]"
+    : "bg-[var(--tw-espresso)]/5 text-[var(--tw-cocoa)]";
   return (
     <motion.span
       initial={reduceMotion ? false : { opacity: 0, y: 5, scale: .96 }}

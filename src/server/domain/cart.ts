@@ -62,12 +62,12 @@ export async function addToCart(userId:string,input:AddToCartInput,conversationI
   if(!dish)throw new DomainError("DISH_NOT_FOUND","Dish does not exist.");
   const [restaurant]=await tx.select().from(restaurants).where(eq(restaurants.id,dish.restaurantId)).limit(1);
   if(!restaurant)throw new DomainError("RESTAURANT_NOT_FOUND","Restaurant does not exist.");
-  if(restaurant.city!==profile.city)throw new DomainError("NOT_SERVICEABLE","Restaurant is outside the profile city.");
+  if(restaurant.city!==profile.city)throw new DomainError("NOT_SERVICEABLE","Restaurant is outside the profile city.",{city:profile.city,restaurantName:safeName(restaurant.name)});
   if(mode!=="remove"&&!restaurantIsOpenNow({is_open:restaurant.isOpen,open_hours:restaurant.openHours})){
-   throw new DomainError("RESTAURANT_CLOSED","This restaurant is not accepting orders right now.");
+   throw new DomainError("RESTAURANT_CLOSED","This restaurant is not accepting orders right now.",{restaurantName:safeName(restaurant.name)});
   }
   const effective=mergeConstraints(profile,cart?.constraints as EffectiveConstraints|undefined,input.constraints);
-  if(mode!=="remove")assertDishAllowed({vegType:dish.vegType as VegType,jainFriendly:dish.jainFriendly,allergens:dish.allergens},effective);
+  if(mode!=="remove")assertDishAllowed({name:safeName(dish.name),vegType:dish.vegType as VegType,jainFriendly:dish.jainFriendly,allergens:dish.allergens},effective);
 
   if(mode==="replace"){
    if(!input.replace_dish_id)throw new DomainError("REPLACE_TARGET_REQUIRED","Choose the cart item to replace.");
@@ -77,12 +77,12 @@ export async function addToCart(userId:string,input:AddToCartInput,conversationI
    )).limit(1);
    if(!oldItem)throw new DomainError("CART_ITEM_NOT_FOUND","The item to replace is not in the cart.");
    const [oldDish]=await tx.select().from(dishes).where(eq(dishes.id,oldItem.dishId)).limit(1);
-   if(!oldDish||oldDish.restaurantId!==dish.restaurantId)throw new DomainError("CART_RESTAURANT_MISMATCH","Replacement dishes must belong to the same restaurant.");
+   if(!oldDish||oldDish.restaurantId!==dish.restaurantId)throw new DomainError("CART_RESTAURANT_MISMATCH","Replacement dishes must belong to the same restaurant.",{dishName:safeName(dish.name),restaurantName:safeName(restaurant.name)});
    await tx.delete(cartItems).where(eq(cartItems.id,oldItem.id));
   }
 
   if(cart?.restaurantId&&cart.restaurantId!==restaurant.id){
-   if(!input.replace_cart)throw new DomainError("CART_RESTAURANT_MISMATCH","A cart can contain dishes from one restaurant only.");
+   if(!input.replace_cart)throw new DomainError("CART_RESTAURANT_MISMATCH","A cart can contain dishes from one restaurant only.",{dishName:safeName(dish.name),restaurantName:safeName(restaurant.name)});
    await tx.delete(cartItems).where(eq(cartItems.cartId,cart.id));
   }
   if(!cart){
@@ -119,14 +119,14 @@ export async function addToCart(userId:string,input:AddToCartInput,conversationI
    subtotal:sql<number>`coalesce(sum(${cartItems.quantity} * ${cartItems.unitPrice}),0)::int`
   }).from(cartItems).where(eq(cartItems.cartId,cart.id));
   if(effective.max_total!==undefined&&Number(subtotalRow?.subtotal??0)>effective.max_total){
-   throw new DomainError("BUDGET_EXCEEDED","The cart total exceeds the budget stated for this order.");
+   throw new DomainError("BUDGET_EXCEEDED","The cart total exceeds the budget stated for this order.",{dishName:safeName(dish.name),amount:Number(subtotalRow?.subtotal??0),budget:effective.max_total});
   }
 
   const pendingConversationId=conversationId??cart.conversationId;
   if(pendingConversationId){
    await tx.update(conversations).set({
     state:"IDLE",pendingConfirmationId:null,pendingCartHash:null,
-    pendingAcknowledgements:[],updatedAt:new Date()
+    pendingRequiresHighValue:false,pendingAcknowledgements:[],updatedAt:new Date()
    }).where(and(eq(conversations.id,pendingConversationId),eq(conversations.userId,userId)));
   }
  });

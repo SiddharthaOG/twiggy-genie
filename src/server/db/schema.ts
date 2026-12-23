@@ -110,6 +110,7 @@ export const conversations = pgTable("conversations", {
   constraints: jsonb("constraints").$type<EffectiveConstraints>().notNull().default({}),
   pendingConfirmationId: uuid("pending_confirmation_id"),
   pendingCartHash: text("pending_cart_hash"),
+  pendingRequiresHighValue: boolean("pending_requires_high_value").notNull().default(false),
   pendingAcknowledgements: jsonb("pending_acknowledgements").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()

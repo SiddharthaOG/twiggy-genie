@@ -7,6 +7,7 @@ import { DomainError } from "../domain/policy";
 import { AuthError } from "../auth/bearer";
 import { loadConversationConstraints, mcpRequestContext } from "./auth";
 import { normalizeAllergens, type Diet } from "../db/dataset-map";
+import { withDbConnectionRetry } from "../db/retry";
 import type { EffectiveConstraints } from "../db/schema";
 
 const constraintsSchema = z.object({
@@ -19,7 +20,12 @@ const constraintsSchema = z.object({
 const restaurantSchema = z.object({
   id: z.string(), name: z.string(), cuisine: z.array(z.string()), rating: z.number(),
   price_band: z.number(), eta_minutes: z.number(), is_open: z.boolean(), city: z.string(),
-  veg: z.boolean(), jain_friendly: z.boolean(), min_dish_price: z.number()
+  veg: z.boolean(), jain_friendly: z.boolean(), min_dish_price: z.number(),
+  menu_preview: z.array(z.object({
+    id: z.string(), name: z.string(), price: z.number(), veg_type: z.string(),
+    jain_friendly: z.boolean(), spice_level: z.number(), allergens: z.array(z.string()),
+    prep_time_minutes: z.number()
+  })).max(4)
 });
 const searchOutput = z.object({ restaurants: z.array(restaurantSchema), count: z.number() });
 const menuOutput = z.object({
@@ -117,7 +123,13 @@ function errorResult(error: unknown) {
     ? error.message : code === "UNAUTHORIZED" ? "Authentication required."
     : code === "FORBIDDEN" ? "This resource is not available to this user."
     : "The tool could not complete this request.";
-  return { isError: true as const, content: [{ type: "text" as const, text: JSON.stringify({ error: { code, message } }) }] };
+  const details = error instanceof DomainError ? error.details : undefined;
+  const errorPayload = { error: { code, message, ...(details ? { details } : {}) } };
+  return {
+    isError: true as const,
+    content: [{ type: "text" as const, text: JSON.stringify(errorPayload) }],
+    structuredContent: errorPayload
+  };
 }
 
 function success(value: unknown) {
@@ -127,7 +139,7 @@ function success(value: unknown) {
 export function registerTwiggyTools(server: McpServer): void {
   server.registerTool("search_restaurants", {
     title: "Search restaurants",
-    description: "Search restaurants in the user's service city. Query matches restaurant names and cuisine only. Pass every restriction the user has stated.",
+    description: "Find policy-filtered restaurants; menu_preview provides compatible dish IDs. Add exact matches directly; call get_menu only if absent or full menu requested.",
     inputSchema: z.object({
       query: z.string().max(120).optional(), city: z.string().max(80).optional(),
       cuisine: z.string().max(80).optional(), veg_only: z.boolean().optional(),
@@ -139,25 +151,25 @@ export function registerTwiggyTools(server: McpServer): void {
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await searchRestaurants(c.userId, { ...input, constraints: c.constraints }));
+      return success(await withDbConnectionRetry(() => searchRestaurants(c.userId, { ...input, constraints: c.constraints })));
     } catch (error) { return errorResult(error); }
   });
 
   server.registerTool("get_menu", {
     title: "Get restaurant menu",
-    description: "Get structured menu details with price, diet, spice and allergen metadata. Descriptions are excluded. Pass every restriction the user has stated.",
+    description: "Read the full menu with price, diet, spice and allergen metadata; profile restrictions apply.",
     inputSchema: z.object({ restaurant_id: z.string().min(1).max(80), constraints: constraintsSchema }),
     outputSchema: menuOutput
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await getRestaurantMenu(c.userId, input.restaurant_id, c.constraints));
+      return success(await withDbConnectionRetry(() => getRestaurantMenu(c.userId, input.restaurant_id, c.constraints)));
     } catch (error) { return errorResult(error); }
   });
 
   server.registerTool("add_to_cart", {
     title: "Add to cart",
-    description: "Add, set, remove or replace a dish. Policy checks run in code on every mutation. One restaurant per cart. Pass every restriction the user has stated.",
+    description: "Mutate the one-restaurant cart. Server enforces diet, allergens, city, budget and quantity.",
     inputSchema: z.object({
       dish_id: z.string().min(1), quantity: z.number().int().min(1).max(20).optional(),
       mode: z.enum(["add", "set", "remove", "replace"]).default("add"),
@@ -174,16 +186,16 @@ export function registerTwiggyTools(server: McpServer): void {
 
   server.registerTool("view_cart", {
     title: "View cart",
-    description: "Return the active cart belonging to the authenticated user and its effective policy constraints.",
+    description: "Read the authenticated user's active cart and effective constraints.",
     inputSchema: z.object({}), outputSchema: cartOutput
   }, async (_input, ctx) => {
-    try { const c = await mcpRequestContext(ctx); return success(await viewCart(c.userId)); }
+    try { const c = await mcpRequestContext(ctx); return success(await withDbConnectionRetry(() => viewCart(c.userId))); }
     catch (error) { return errorResult(error); }
   });
 
   server.registerTool("preview_order", {
     title: "Preview order",
-    description: "Validate the cart, calculate totals and ETA, and issue a single-use confirmation id that expires in ten minutes. Never places an order. Pass every restriction the user has stated.",
+    description: "Validate the cart and issue an expiring single-use confirmation. Never places an order.",
     inputSchema: z.object({ constraints: constraintsSchema }), outputSchema: previewOutput
   }, async (input, ctx) => {
     try {
@@ -194,7 +206,7 @@ export function registerTwiggyTools(server: McpServer): void {
 
   server.registerTool("place_order", {
     title: "Place order",
-    description: "Create an order only with a valid, unexpired, unused confirmation id from preview_order. A second call with confirm_high_value=true may be required for acknowledgements.",
+    description: "Place only with a valid preview confirmation; a second high-value acknowledgement may be required.",
     inputSchema: z.object({ confirmation_id: z.uuid(), confirm_high_value: z.boolean().optional() }),
     outputSchema: placeOutput
   }, async (input, ctx) => {
@@ -204,16 +216,16 @@ export function registerTwiggyTools(server: McpServer): void {
 
   server.registerTool("track_order", {
     title: "Track order",
-    description: "Return current status and reached timeline for an order owned by the authenticated user.",
+    description: "Read status and timeline for an order owned by the authenticated user.",
     inputSchema: z.object({ order_id: z.uuid() }), outputSchema: trackOutput
   }, async (input, ctx) => {
-    try { const c = await mcpRequestContext(ctx); return success(await trackOrder(c.userId, input.order_id)); }
+    try { const c = await mcpRequestContext(ctx); return success(await withDbConnectionRetry(() => trackOrder(c.userId, input.order_id))); }
     catch (error) { return errorResult(error); }
   });
 
   server.registerTool("cancel_order", {
     title: "Cancel order",
-    description: "Cancel an owned order before it reaches OUT_FOR_DELIVERY. Repeated cancellation is idempotent.",
+    description: "Cancel an owned order before OUT_FOR_DELIVERY; repeated cancellation is idempotent.",
     inputSchema: z.object({ order_id: z.uuid() }), outputSchema: cancelOutput
   }, async (input, ctx) => {
     try { const c = await mcpRequestContext(ctx); return success(await cancelOrder(c.userId, input.order_id)); }

@@ -25,16 +25,16 @@ export async function POST(request:Request){
  try{
   const connection=await createGenieMcpClient(user.id,conversation.id);client=connection.client;
   const result=await client.callTool({name:"place_order",arguments:{
-   confirmation_id:conversation.pendingConfirmationId,confirm_high_value:parsed.data.confirmHighValue
+   confirmation_id:conversation.pendingConfirmationId,confirm_high_value:conversation.pendingRequiresHighValue&&parsed.data.confirmHighValue
   }});
   const payload=readPayload(result as {content:Array<{type:string;text?:string}>;structuredContent?:unknown});
   if(result.isError){
    const text=JSON.stringify(payload);
    if(text.includes("BUDGET_RECONFIRM_REQUIRED")){
-    await getDb().update(conversations).set({state:"AWAITING_HIGH_VALUE",updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
+    await getDb().update(conversations).set({state:"AWAITING_HIGH_VALUE",pendingRequiresHighValue:true,updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
     return NextResponse.json({status:"reconfirm_required",message:"This order needs one more explicit acknowledgement before it can be placed.",acknowledgements:conversation.pendingAcknowledgements});
    }
-   await getDb().update(conversations).set({state:"IDLE",constraints:{diet:user.diet??undefined,exclude_allergens:user.allergens??[]},pendingConfirmationId:null,pendingCartHash:null,pendingAcknowledgements:[],updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
+   await getDb().update(conversations).set({state:"IDLE",constraints:{diet:user.diet??undefined,exclude_allergens:user.allergens??[]},pendingConfirmationId:null,pendingCartHash:null,pendingRequiresHighValue:false,pendingAcknowledgements:[],updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
    if(text.includes("CONFIRMATION_USED")){
     const [existing]=await getDb().select().from(orders).where(and(
      eq(orders.confirmationId,conversation.pendingConfirmationId),eq(orders.userId,user.id)
@@ -43,7 +43,7 @@ export async function POST(request:Request){
    }
    return NextResponse.json({error:payload},{status:409});
   }
-  await getDb().update(conversations).set({state:"IDLE",constraints:{diet:user.diet??undefined,exclude_allergens:user.allergens??[]},pendingConfirmationId:null,pendingCartHash:null,pendingAcknowledgements:[],updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
+  await getDb().update(conversations).set({state:"IDLE",constraints:{diet:user.diet??undefined,exclude_allergens:user.allergens??[]},pendingConfirmationId:null,pendingCartHash:null,pendingRequiresHighValue:false,pendingAcknowledgements:[],updatedAt:new Date()}).where(eq(conversations.id,conversation.id));
   return NextResponse.json({status:"placed",result:payload});
  }catch(error){return NextResponse.json({error:{code:"MCP_ERROR",message:error instanceof Error?error.message:"Order confirmation failed."}},{status:502});}
  finally{await client?.close().catch(()=>undefined);}
