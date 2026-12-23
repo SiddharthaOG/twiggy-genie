@@ -40,3 +40,10 @@ The current parser explicitly recognizes whole-message Latin-script “haan” a
 ## Required next action
 
 Investigate the protected-preview signup/hydration stall. Once a real authenticated preview browser session is established, complete the sequence above and verify conversations, confirmations, carts and orders in Neon. Until then, Hinglish acceptance remains NOT PASSED / INCOMPLETE.
+
+
+## 23 Dec local browser E2E addendum
+
+An authenticated Playwright run against the local production build verified signup, profile creation, logout, login, a new chat session and Genie page rendering. The synthetic profile was Hyderabad / vegetarian / peanuts excluded / ₹500 default budget. Neon confirmed the user, profile, one session and three IDLE conversations. The synthetic user and its dependent records were deleted after evidence capture.
+
+This is **not** a Hinglish conversation acceptance. No model turn, cart mutation, preview, high-value acknowledgement, decline, order placement, tracking or cancellation was executed in this browser run. The previous partial Hinglish transcript remains partial and is not promoted to PASS. Full Hinglish UI acceptance remains BLOCKED/PENDING the commerce browser run.
