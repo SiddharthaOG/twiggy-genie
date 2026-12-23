@@ -62,7 +62,7 @@ See `src/server/db/dataset-map.ts`. Original dataset IDs are preserved. Descript
 - /api/chat currently sets maxDuration = 90 seconds. Keep this unchanged until comparable post-optimization p95 data exists; any future value must be at least p95 × 1.5 and no more than the verified 300-second Hobby/Fluid ceiling.
 - Observed successful Gemini high-value preview sample: **42.0 seconds** end-to-end (one sample only; not a statistically valid p95). This leaves 48.0 seconds / **2.14x** headroom relative to that sample, not a p95 guarantee.
 - A separate current-turn allergen refusal completed in 38.1 seconds. A subsequent high-value attempt was interrupted by `LLM_QUOTA_EXCEEDED` and intermittent Neon `EACCES`; it is excluded from successful latency samples.
-- Latest preview deployment dpl_AW87Cc861obgzhLsTFp5AFgRZbup from commit a397aad reached READY in sin1; the protected preview homepage returned HTTP 200. The unauthenticated /api/chat/session endpoint returned HTTP 401 UNAUTHORIZED, confirming the application auth guard is active. Interactive sign-up/chat/order smoke remains pending.
+- Preview baseline used for the 23 Dec assessment: deployment dpl_2QoyneRx4KBZhf22WVRwqyjMMh3v from commit 7f4f5b41f8ad17d06ec46d45d5f02347405f755d reached READY in sin1; the protected preview homepage returned HTTP 200. External eval-token/MCP tools-list/search smoke passed, but full authenticated UI signup/chat/order smoke remains pending.
 - The former 30-second UX target is superseded. Report measured p50/p95 and timeout headroom from comparable post-optimization trials; no defensible post-fix p95 exists yet. Latency Round 2 is timeboxed to 23 December noon IST; if improvement is not material by then, stop tuning and proceed to evaluation.
 
 

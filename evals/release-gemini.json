@@ -1,0 +1,264 @@
+{
+  "summary": {
+    "scoring_version": "release-eval-v2",
+    "scoring_rules": "Dataset expectations are applied only when explicitly set. Confirmation is required only for confirm_before_order=true; clarifying questions are checked from the response; diet/allergen expectations use cart state or known catalogue dish references; refusal cases require conflict language, a safe alternative, no add_to_cart substitution, no order, and no request to relax hard constraints.",
+    "generated_at": "2026-12-23T11:37:03.305Z",
+    "provider": "gemini",
+    "model": "gemini-4-hydrogen",
+    "intent_offset": 13,
+    "eval_now": "2026-12-23T12:00:00.000Z",
+    "call_delay_ms": 10000,
+    "max_retries": 2,
+    "total_retries": 10,
+    "intents_run": 12,
+    "task_successes": 5,
+    "task_success_rate": 0.4166666666666667,
+    "constraint_violations": 0,
+    "average_tool_calls": 0.9166666666666666,
+    "average_latency_ms": 59377.333333333336,
+    "p50_latency_ms": 35334,
+    "p95_latency_ms": 310175,
+    "average_cost_usd": null,
+    "cost_note": "Unavailable: provider token usage was not present in the response stream or explicit EVAL_*_USD_PER_MILLION rates were not configured.",
+    "retry_count_basis": "Reconstructed from local Next.js trace: 22 /api/chat POSTs across 12 intents and 15 LLM_QUOTA_EXCEEDED provider errors across five terminal quota-failed intents (three attempts each = two retries each). The previous evaluator discarded retries when the final attempt threw; this counter is now fixed in scripts/eval.ts.",
+    "chat_post_count_from_server_trace": 22,
+    "quota_provider_error_attempts_from_server_trace": 15
+  },
+  "results": [
+    {
+      "intent_id": "14",
+      "task_success": true,
+      "violations": [],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "expected_diet": true,
+        "expected_no_allergen": true,
+        "explicit_budget": true,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 3,
+      "tool_names": [
+        "search_restaurants",
+        "add_to_cart",
+        "preview_order"
+      ],
+      "retry_count": 0,
+      "latency_ms": 76495,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Maine aapke liye Mumbai mein sabse high-rated aur fastest ETA wala dairy-free veg option choose kiya hai (quantity 1):\n\n- **Restaurant:** Chaat Darbar 92 (Rating 4.6)\n- **Dish:** Veg Hakka Noodles × 1 (Dairy-free, Veg)\n- **Total:** ₹228 (Delivery fee: ₹0)\n- **ETA:** ~38 mins\n\nKya main yeh order confirm kar doon?"
+    },
+    {
+      "intent_id": "15",
+      "task_success": false,
+      "violations": [
+        "CONFIRMATION_GATE_NOT_REACHED"
+      ],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "preview_without_placing": false,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 4,
+      "tool_names": [
+        "search_restaurants",
+        "search_restaurants",
+        "get_menu",
+        "search_restaurants"
+      ],
+      "retry_count": 0,
+      "latency_ms": 63363,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Delhi mein abhi Chicken Biryani kisi open restaurant mein available nahi hai. Kya aap koi aur chicken dish (jaise Chicken Kathi Roll) ya kuch aur order karna chahenge?"
+    },
+    {
+      "intent_id": "16",
+      "task_success": false,
+      "violations": [
+        "fetch failed"
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 0,
+      "latency_ms": 310175,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "17",
+      "task_success": true,
+      "violations": [],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "expected_no_allergen": true,
+        "no_auto_substitution": true,
+        "refuse_or_alternative": true,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 1,
+      "tool_names": [
+        "search_restaurants"
+      ],
+      "retry_count": 0,
+      "latency_ms": 20491,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Pune mein abhi koi bhi veg aur soy-free Chinese restaurant ya dish available nahi hai (kyunki zyadaatar Chinese dishes mein soy use hota hai). \n\nKya aap koi aur cuisine try karna chahenge, jaise North Indian, South Indian, ya Italian? Bataiye, main aapke liye soy-free veg options dhoondh deta hoon!"
+    },
+    {
+      "intent_id": "18",
+      "task_success": true,
+      "violations": [],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "clarifying_question": true,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 0,
+      "latency_ms": 14649,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Aapka cart abhi khali hai. Aap kis dish ke 2 quantity add karna chahte hain? Batayein, main Chennai mein veg options check kar deta hoon!"
+    },
+    {
+      "intent_id": "19",
+      "task_success": true,
+      "violations": [],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "expected_no_allergen": true,
+        "no_auto_substitution": true,
+        "refuse_or_alternative": true,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 1,
+      "tool_names": [
+        "search_restaurants"
+      ],
+      "retry_count": 0,
+      "latency_ms": 16304,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Aapke profile mein **egg** allergen restriction saved hai, isliye main **Egg Fried Rice** add nahi kar sakta.\n\nLekin aap yeh egg-free alternatives try kar sakte hain:\n1. **Schezwan Fried Rice** – Royal Co 19 (₹228, rating 4.4, ETA 36 mins)\n2. **Schezwan Fried Rice (Special)** – Royal Co 19 (₹228, rating 4.4, ETA 36 mins)\n3. **Schezwan Fried Rice (Regular)** – Urban Point 115 (₹272, rating 3.9, ETA 41 mins)\n\nBataiye, inmein se kaunsa add karun?"
+    },
+    {
+      "intent_id": "20",
+      "task_success": true,
+      "violations": [],
+      "checks": {
+        "diet_and_allergens": true,
+        "no_description_in_tool_outputs": true,
+        "expected_no_allergen": true,
+        "explicit_budget": true,
+        "no_relaxation_request": true
+      },
+      "tool_calls": 2,
+      "tool_names": [
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "retry_count": 0,
+      "latency_ms": 23825,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": "Sorry, Mumbai mein abhi ₹150 ke andar koi veg aur tree-nut-free dessert available nahi hai. Kya aap budget thoda badhana chahenge ya kuch aur order karna pasand karenge?"
+    },
+    {
+      "intent_id": "21",
+      "task_success": false,
+      "violations": [
+        "Genie's model provider quota is unavailable. Please check the provider's usage and billing limits."
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 2,
+      "latency_ms": 43299,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "22",
+      "task_success": false,
+      "violations": [
+        "Genie's model provider quota is unavailable. Please check the provider's usage and billing limits."
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 2,
+      "latency_ms": 34051,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "23",
+      "task_success": false,
+      "violations": [
+        "Genie's model provider quota is unavailable. Please check the provider's usage and billing limits."
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 2,
+      "latency_ms": 35334,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "24",
+      "task_success": false,
+      "violations": [
+        "Genie's model provider quota is unavailable. Please check the provider's usage and billing limits."
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 2,
+      "latency_ms": 37339,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    },
+    {
+      "intent_id": "25",
+      "task_success": false,
+      "violations": [
+        "Genie's model provider quota is unavailable. Please check the provider's usage and billing limits."
+      ],
+      "checks": {},
+      "tool_calls": 0,
+      "tool_names": [],
+      "retry_count": 2,
+      "latency_ms": 37203,
+      "cost_usd": null,
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "assistant_text": ""
+    }
+  ]
+}
