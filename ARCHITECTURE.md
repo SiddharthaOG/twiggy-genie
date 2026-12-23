@@ -37,7 +37,7 @@ Status is derived from `placed_at` and `cancelled_at` using configurable thresho
 An explicit order max_total is a hard limit. Exceeding it returns `BUDGET_EXCEEDED`. Exceeding the profile default without an explicit order cap requires `OVER_DEFAULT_BUDGET`; totals above ₹2,000 require `ABOVE_2000`. First placement attempt returns `BUDGET_RECONFIRM_REQUIRED` and records the prompt. A subsequent explicit confirmation is required. High-value acknowledgement never overrides an explicit budget.
 
 
-- Gemini 4 Hydrogen uses providerOptions.google.thinkingConfig.thinkingLevel = "minimal" (installed @ai-sdk/google 4.0.148). Groq GPT-OSS 120B remains at reasoningEffort = "low": the installed Groq SDK exposes "none", but its model catalogue marks GPT-OSS 120B reasoning as "always", so "none" maps to the lowest effort rather than disabling reasoning; no supported lower-than-low/off setting exists for this model.
+- Gemini 4 Hydrogen uses providerOptions.google.thinkingConfig.thinkingLevel = "low" (installed @ai-sdk/google 4.0.148). The live API rejects minimal for Hydrogen; the documented supported levels are low, medium, high (default) and xhigh. The live precheck confirmed the request body carries LOW and a short generation succeeds; the provider SDK did not surface a separate reasoning-token count. Groq GPT-OSS 120B remains at reasoningEffort = "low": the installed Groq SDK exposes "none", but its model catalogue marks GPT-OSS 120B reasoning as "always", so "none" maps to the lowest effort rather than disabling reasoning; no supported lower-than-low/off setting exists for this model.
 
 ## Database connection resilience
 

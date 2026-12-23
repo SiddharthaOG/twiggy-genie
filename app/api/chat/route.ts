@@ -542,7 +542,7 @@ export async function POST(request: Request) {
               }
             } : selected.providerName === "gemini" ? {
               providerOptions: {
-                google: { thinkingConfig: { thinkingLevel: "minimal" } }
+                google: { thinkingConfig: { thinkingLevel: "low" } }
               }
             } : {}),
             maxOutputTokens: 900,
