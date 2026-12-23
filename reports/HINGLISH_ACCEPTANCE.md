@@ -65,3 +65,11 @@ Scenario A/B/C remain NOT RUN / NOT PASSED. The test harness also saved onboardi
 ## 23 Dec quota-free cart/session regression — PASS (not Hinglish UI acceptance)
 
 A quota-free integration test called the authenticated MCP `add_to_cart` tool with a bearer token, then verified the same dish, quantity and price through `GET /api/cart` using the matching browser session cookie. A second user's session saw an empty cart. The focused test passed and the full `npm test` suite passed **43/43** (0 failed, 0 skipped). This proves server-side cart/session consistency and user isolation only. It does not exercise a Hinglish model turn, chat tool-result event, CartPanel refresh, preview, high-value reconfirmation/decline, order placement, tracking or cancellation. Hinglish UI acceptance remains NOT PASSED / INCOMPLETE pending provider-backed Playwright execution.
+
+## 23 Dec Groq cart attempt — NOT PASSED
+
+The onboarding hydration correction worked and Neon confirmed Hyderabad / veg / peanuts / ₹500. A Groq GPT-OSS 120B chat turn added D1731 ×1 at ₹270 in Neon, and the same session cookie returned that cart through `GET /api/cart`. However, the CartPanel continued to display 0 items and ₹0. The browser assertion timed out before reload or checkout. No preview, confirmation, order, tracking or cancellation is claimed.
+
+The client source was corrected to ignore dynamic cart-tool parts until `output-available` and to deduplicate using the tool call ID. Unit coverage has been added, but a successful provider-backed browser proof of the corrected event path is still pending. A subsequent Groq attempt hit `LLM_QUOTA_EXCEEDED` at model step 1 after the restaurant-search tool; no cart addition occurred in that attempt. No Gemini retry was made because the quota failure followed a tool invocation.
+
+Hinglish acceptance remains NOT PASSED / INCOMPLETE. Scenarios B and C were not run, and no high-value acknowledgement or order lifecycle is inferred.

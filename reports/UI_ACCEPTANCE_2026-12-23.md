@@ -65,3 +65,17 @@ Diagnostic user was deleted after reading all artifacts; Neon verified zero rema
 ## 23 Dec quota-free cart/session regression — PASS
 
 The new database-backed integration test calls the real `/mcp` endpoint with a short-lived bearer token and executes `add_to_cart` without an LLM request. It then reads `GET /api/cart` using the same user's `twiggy_session` cookie and verifies the returned dish ID, quantity and unit price. A second synthetic user's valid session cookie returns an empty cart. The focused test passed, and the normal `npm test` suite passed **43/43** (0 failed, 0 skipped). This proves MCP-to-session cart persistence and cross-user isolation; it does not prove chat-stream event dispatch, live CartPanel refresh, or reload-with-items persistence. Those remain pending one successful provider-backed browser turn.
+
+## 23 Dec successful Groq tool execution — CartPanel regression still FAILS
+
+Artifact bundle: `reports/diagnostics/cart-success-2026-12-23T15-33-35-935Z/`.
+
+The corrected onboarding harness passed: signup HTTP 201, profile PATCH 200, and persisted profile Hyderabad / veg / allergens `[peanuts]` / default budget ₹500. Groq GPT-OSS 120B completed the chat turn and the assistant reported D1731 (Sprouts Chaat Special) added. The authenticated `GET /api/cart` returned D1731 ×1 at ₹270, and Neon independently showed the active cart row with the same dish, quantity and unit price. Chat and cart requests carried the same `twiggy_session` fingerprint. Browser console/page errors: zero.
+
+**Client proof failed:** the CartPanel DOM still showed 0 items / ₹0 and Preview remained disabled. The harness timed out waiting for D1731 in the panel. Thus Scenario A is NOT PASSED; preview, confirmation, order placement, tracking and cancellation were not reached. The synthetic user was deleted by the runner after evidence capture.
+
+Source-level diagnosis: dynamic MCP tool parts were eligible for invalidation before their `state` reached `output-available`; the early part could consume the deduplication key while the cart was still empty, suppressing the completed result. The follow-up client change now requires completion for every cart-tool part and keys deduplication by `toolCallId`. Four quota-free unit tests cover dynamic/static completion gating, non-cart tools and stable keys. This follow-up has not yet passed a successful provider-backed UI rerun.
+
+A second Groq run on the rebuilt bundle failed with `LLM_QUOTA_EXCEEDED` on model step 1 after `search_restaurants` had already executed in step 0. No `add_to_cart` ran in that second attempt. Because the quota error followed a tool call, the conditional Gemini retry was not taken. No aggressive retries were made.
+
+Scenarios B and C remain NOT RUN. Groq 120B remains primary, automatic fallback remains disabled, `maxDuration=90`, and the evaluation score remains 11/25.
