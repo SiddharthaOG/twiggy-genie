@@ -6,12 +6,13 @@ import { useChat } from "@ai-sdk/react";
 import { CartPanel } from "@/components/cart/cart-panel";
 import { Button } from "@/components/ui/button";
 import { ConstraintChip } from "@/components/ui/constraint-chip";
+import { completedCartToolKey } from "./cart-tool-invalidation";
 import { ToolTrace } from "./tool-trace";
 import { ChatMessage } from "./chat-message";
 
 type Conversation = {id:string;state:"IDLE"|"AWAITING_CONFIRMATION"|"AWAITING_HIGH_VALUE";pendingAcknowledgements:string[]};
 type Preview = {confirmation_id:string;restaurant:{name:string};items:Array<{name:string;quantity:number;unit_price:number}>;total:number;eta_minutes:number;acknowledgements_required:string[]};
-type ChatPart = {type:string;id?:string;text?:string;state?:string;toolName?:string;output?:unknown;result?:unknown;data?:{kind?:string;message?:string;warning?:string;preview?:Preview}};
+type ChatPart = {type:string;id?:string;toolCallId?:string;text?:string;state?:string;toolName?:string;output?:unknown;result?:unknown;data?:{kind?:string;message?:string;warning?:string;preview?:Preview}};
 
 export function GenieChat(){
  const [conversation,setConversation]=useState<Conversation|null>(null);
@@ -78,12 +79,10 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
   for(const message of messages){
    for(const rawPart of message.parts){
     const part=rawPart as ChatPart;
-    const toolName=part.toolName??(part.type.startsWith("tool-")?part.type.slice(5):"");
-    const isCartTool=["add_to_cart","view_cart","preview_order","place_order","cancel_order"].includes(toolName);
+    const toolKey=completedCartToolKey(part,message.id);
     const isCartData=part.type.startsWith("data-")&&part.type!=="data-server-guardrail";
-    if(!isCartTool&&!isCartData)continue;
-    if(part.type.startsWith("tool-")&&part.state!=="output-available")continue;
-    const key=part.id??message.id+":"+toolName+":"+part.type;
+    if(!toolKey&&!isCartData)continue;
+    const key=toolKey??part.id??message.id+":"+part.type;
     if(processedCartParts.current.has(key))continue;
     processedCartParts.current.add(key);
     const payload=part.output??part.result??part.data??null;
