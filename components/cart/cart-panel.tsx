@@ -19,31 +19,66 @@ export type CartView = {
   is_orderable: boolean;
 };
 
+function isCartView(value: unknown): value is CartView {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<CartView>;
+  return Boolean(candidate.cart && Array.isArray(candidate.cart.items));
+}
+
 export function CartPanel({ onPreview }: { onPreview: () => void }) {
   const [data, setData] = useState<CartView | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const reduceMotion = useReducedMotion();
 
   const refresh = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
-      const response = await fetch("/api/cart", { cache: "no-store" });
-      if (response.ok) setData(await response.json() as CartView);
-    } finally { setLoading(false); }
+      const response = await fetch("/api/cart", { cache: "no-store", credentials: "same-origin" });
+      const body: unknown = await response.json();
+      if (!response.ok) {
+        const detail = body && typeof body === "object" && "error" in body
+          ? (body as { error?: { message?: string; code?: string } }).error : undefined;
+        throw new Error(detail?.message ?? detail?.code ?? `Cart request failed (${response.status}).`);
+      }
+      if (!isCartView(body)) throw new Error("Cart response had an unexpected shape.");
+      setData(body);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load your basket.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    void refresh();
+    queueMicrotask(() => void refresh());
     const onFocus = () => void refresh();
+    const onCartUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      if (isCartView(detail)) setData(detail);
+      void refresh();
+    };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    window.addEventListener("twiggy:cart-updated", onCartUpdated);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("twiggy:cart-updated", onCartUpdated);
+    };
   }, [refresh]);
 
   const updateQuantity = async (item: CartItem, quantity: number) => {
-    const response = await fetch("/api/cart", {
-      method: "PATCH", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dish_id: item.dish_id, quantity, mode: quantity < 1 ? "remove" : "set" })
-    });
-    if (response.ok) await refresh();
+    try {
+      const response = await fetch("/api/cart", {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dish_id: item.dish_id, quantity, mode: quantity < 1 ? "remove" : "set" })
+      });
+      if (!response.ok) throw new Error(`Cart update failed (${response.status}).`);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update your basket.");
+    }
   };
 
   const cart = data?.cart;
@@ -57,7 +92,8 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
         <span className="rounded-full bg-[var(--tw-saffron)]/20 px-3 py-1 text-xs font-bold">{cart?.items.length ?? 0} items</span>
       </div>
       <div className="flex-1 space-y-3 p-5">
-        {loading ? <p className="text-sm text-[var(--tw-muted)]">Loading your basket…</p> :
+        {loading ? <p role="status" className="text-sm text-[var(--tw-muted)]">Loading your basket…</p> :
+          error ? <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700"><p>{error}</p><button className="mt-2 underline" onClick={() => void refresh()}>Retry</button></div> :
           !cart?.items.length ? (
             <div className="grid h-48 place-items-center rounded-2xl border border-dashed border-[var(--tw-line)] p-5 text-center">
               <div><div className="text-3xl">🥣</div><p className="mt-2 text-sm font-semibold">Your basket is waiting</p><p className="mt-1 text-xs text-[var(--tw-muted)]">Tell Genie what sounds good.</p></div>
@@ -96,7 +132,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
       <div className="border-t border-[var(--tw-line)] bg-white/65 p-5">
         <div className="mb-3 flex items-center justify-between text-sm"><span className="text-[var(--tw-muted)]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
         <div className="mb-4 flex items-center justify-between"><span className="text-sm text-[var(--tw-muted)]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
-        <Button className="w-full" tone="dark" disabled={!cart?.items.length || !data?.is_orderable} onClick={onPreview}>Preview order <span aria-hidden>→</span></Button>
+        <Button className="w-full" tone="dark" disabled={loading || Boolean(error) || !cart?.items.length || !data?.is_orderable} onClick={onPreview}>Preview order <span aria-hidden>→</span></Button>
       </div>
     </aside>
   );

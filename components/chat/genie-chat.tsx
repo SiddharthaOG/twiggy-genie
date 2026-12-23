@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback,useEffect,useMemo,useState } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState } from "react";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { CartPanel } from "@/components/cart/cart-panel";
@@ -11,7 +11,7 @@ import { ChatMessage } from "./chat-message";
 
 type Conversation = {id:string;state:"IDLE"|"AWAITING_CONFIRMATION"|"AWAITING_HIGH_VALUE";pendingAcknowledgements:string[]};
 type Preview = {confirmation_id:string;restaurant:{name:string};items:Array<{name:string;quantity:number;unit_price:number}>;total:number;eta_minutes:number;acknowledgements_required:string[]};
-type ChatPart = {type:string;id?:string;text?:string;state?:string;toolName?:string;data?:{kind?:string;message?:string;warning?:string;preview?:Preview}};
+type ChatPart = {type:string;id?:string;text?:string;state?:string;toolName?:string;output?:unknown;result?:unknown;data?:{kind?:string;message?:string;warning?:string;preview?:Preview}};
 
 export function GenieChat(){
  const [conversation,setConversation]=useState<Conversation|null>(null);
@@ -73,6 +73,24 @@ function ChatWorkspace({conversationId,onPreview,preview,previewError,notice,con
  const transport=new DefaultChatTransport({api:"/api/chat",body:{conversationId}});
  const {messages,sendMessage,status}=useChat({transport});
  const [input,setInput]=useState("");
+ const processedCartParts=useRef(new Set<string>());
+ useEffect(()=>{
+  for(const message of messages){
+   for(const rawPart of message.parts){
+    const part=rawPart as ChatPart;
+    const toolName=part.toolName??(part.type.startsWith("tool-")?part.type.slice(5):"");
+    const isCartTool=["add_to_cart","view_cart","preview_order","place_order","cancel_order"].includes(toolName);
+    const isCartData=part.type.startsWith("data-")&&part.type!=="data-server-guardrail";
+    if(!isCartTool&&!isCartData)continue;
+    if(part.type.startsWith("tool-")&&part.state!=="output-available")continue;
+    const key=part.id??message.id+":"+toolName+":"+part.type;
+    if(processedCartParts.current.has(key))continue;
+    processedCartParts.current.add(key);
+    const payload=part.output??part.result??part.data??null;
+    window.dispatchEvent(new CustomEvent("twiggy:cart-updated",{detail:payload}));
+   }
+  }
+ },[messages]);
  const [dismissedPreviewId,setDismissedPreviewId]=useState<string|null>(null);
  const serverPreviewPart=useMemo(()=>[...messages].reverse().flatMap(message=>[...message.parts].reverse())
   .map(part=>part as ChatPart)

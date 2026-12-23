@@ -47,3 +47,21 @@ Investigate the protected-preview signup/hydration stall. Once a real authentica
 An authenticated Playwright run against the local production build verified signup, profile creation, logout, login, a new chat session and Genie page rendering. The synthetic profile was Hyderabad / vegetarian / peanuts excluded / ₹500 default budget. Neon confirmed the user, profile, one session and three IDLE conversations. The synthetic user and its dependent records were deleted after evidence capture.
 
 This is **not** a Hinglish conversation acceptance. No model turn, cart mutation, preview, high-value acknowledgement, decline, order placement, tracking or cancellation was executed in this browser run. The previous partial Hinglish transcript remains partial and is not promoted to PASS. Full Hinglish UI acceptance remains BLOCKED/PENDING the commerce browser run.
+
+## 23 Dec commerce follow-up — NOT PASSED
+
+Cart synchronization fix was implemented in the local branch, but the post-fix browser run could not complete the Hinglish chat because Groq GPT-OSS 120B returned `LLM_QUOTA_EXCEEDED` before model output or tool execution. The authenticated GET `/api/cart` returned an empty cart in that attempt; no successful add-to-cart is inferred from it.
+
+Scenario A (low-value) remains UNVERIFIED after the fix: cart panel refresh, preview, order placement, tracking and cancellation were not proven in the final post-fix run. Scenarios B and C (high-value first-yes/reconfirm/decline and second-yes placement) were NOT RUN. No confirmation/order/cancel success is claimed.
+
+All synthetic `commerce-low-*` users created during the post-fix attempts were deleted; Neon confirmed zero remain. Retry only after the Groq quota recovers. This addendum does not promote Hinglish acceptance to PASS.
+## 23 Dec focused diagnostic — provider blocked
+
+Redacted Playwright diagnostic artifacts: `reports/diagnostics/cart-2026-12-23T14-34-19-704Z/`.
+
+Groq GPT-OSS 120B returned the SSE quota error before tool execution. No `add_to_cart` or cart data part was emitted, so this run cannot validate the Hinglish tool-result path or the D1731 cart-panel refresh. GET `/api/cart` returned HTTP 200 with an empty cart both before chat and after reload; Neon also had no active cart for this synthetic user. The same session cookie was present on chat/cart requests.
+
+Scenario A/B/C remain NOT RUN / NOT PASSED. The test harness also saved onboarding before its async profile GET hydrated, resulting in `allergens=[]`; future runs must wait for peanuts to be present in the loaded profile before saving. Synthetic account and dependent rows were deleted after artifact inspection. Do not treat this as Hinglish acceptance.
+## 23 Dec quota-free cart/session regression — PASS (not Hinglish UI acceptance)
+
+A quota-free integration test called the authenticated MCP `add_to_cart` tool with a bearer token, then verified the same dish, quantity and price through `GET /api/cart` using the matching browser session cookie. A second user's session saw an empty cart. The focused test passed and the full `npm test` suite passed **43/43** (0 failed, 0 skipped). This proves server-side cart/session consistency and user isolation only. It does not exercise a Hinglish model turn, chat tool-result event, CartPanel refresh, preview, high-value reconfirmation/decline, order placement, tracking or cancellation. Hinglish UI acceptance remains NOT PASSED / INCOMPLETE pending provider-backed Playwright execution.
