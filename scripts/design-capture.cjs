@@ -2,7 +2,7 @@
 /**
  * One combined production visual capture and authenticated acceptance pass.
  * Run once after release: node scripts/design-capture.cjs
- * Artifacts: reports/design_iteration/YYYY-MM-DD/after-2/
+ * Artifacts: reports/design_iteration/YYYY-MM-DD/after-3/
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,7 +10,7 @@ const { chromium } = require("@playwright/test");
 
 const BASE_URL = (process.env.DESIGN_BASE_URL || "https://twiggy-genie-lac.vercel.app").replace(/\/+$/, "");
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-const OUTPUT = path.join(process.cwd(), "reports", "design_iteration", DATE, "after-2");
+const OUTPUT = path.join(process.cwd(), "reports", "design_iteration", DATE, "after-3");
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 const summary = {
@@ -18,10 +18,14 @@ const summary = {
   loader: { observed: false, durationMs: null, reducedMotion: "no-preference" },
   sticky: { chapters: [], cardPositions: [], activeStateChanged: false, cardStayedNearHeader: false, rootOverflow: null },
   flow: { accountCreated: false, onboardingSaved: false, dishId: null, cartObserved: false,
-    previewClicked: false, previewObserved: false, previewHitTest: null, orderPlaced: false, orderId: null,
-    trackClicked: false, cancelled: false, cancelDisabledAfterward: false, reloadRestoredChat: false,
-    reloadRestoredOrderCard: false, ordersListedCancelled: false, mobileComposerVisible: false,
-    mobileCartOpened: false, mobilePreviewClicked: false, availabilityOutcome: null },
+    previewClicked: false, previewObserved: false, previewHitTest: null, confirmationId: null,
+    confirmClicked: false, confirmResponse: null, reconfirmRequired: false, orderPlaced: false,
+    orderId: null, orderRecordVerified: false, trackClicked: false, cancelled: false,
+    cancelDisabledAfterward: false, reloadRestoredChat: false, reloadRestoredOrderCard: false,
+    ordersListedCancelled: false, mobileComposerVisible: false, mobileComposerNotCovered: false,
+    mobileCartOpened: false, mobilePreviewClicked: false, mobilePreviewCardObserved: false,
+    languageHinglishObserved: false, englishReplyNoHinglish: false, languagePersisted: false,
+    availabilityOutcome: null },
   captures: [], metrics: [], consoleErrors: [], pageErrors: [], requestFailures: [], httpErrors: [],
   accountEmail: null, fatalError: null
 };
@@ -32,7 +36,17 @@ function attachDiagnostics(page) {
   page.on("console", (message) => { if (message.type() === "error") summary.consoleErrors.push(message.text().slice(0, 600)); });
   page.on("pageerror", (error) => summary.pageErrors.push(error.message.slice(0, 600)));
   page.on("requestfailed", (request) => summary.requestFailures.push({ url: request.url(), error: request.failure()?.errorText ?? "unknown" }));
-  page.on("response", (response) => { if (response.status() >= 500) summary.httpErrors.push({ status: response.status(), url: response.url() }); });
+  const requestStarted = new WeakMap();
+  page.on("request", (request) => requestStarted.set(request, Date.now()));
+  page.on("response", (response) => {
+    if (response.status() >= 500) summary.httpErrors.push({ status: response.status(), url: response.url() });
+    if (response.url().includes("/api/chat/confirm")) {
+      summary.flow.confirmResponse = {
+        status: response.status(),
+        durationMs: Date.now() - (requestStarted.get(response.request()) ?? Date.now())
+      };
+    }
+  });
 }
 async function metrics(page, route, viewport) {
   const value = await page.evaluate(({ route, viewport }) => {
@@ -53,7 +67,9 @@ async function metrics(page, route, viewport) {
 }
 async function capture(page, route, label, viewport, viewportName, options = {}) {
   await page.setViewportSize(viewport);
-  await page.goto(BASE_URL + route, { waitUntil: "domcontentloaded", timeout: 60000 });
+  if (options.navigate !== false) {
+    await page.goto(BASE_URL + route, { waitUntil: "domcontentloaded", timeout: 60000 });
+  }
   if (options.waitLoader) {
     const loader = page.locator('[data-testid="home-preloader"]'), started = Date.now();
     try {
@@ -80,8 +96,10 @@ async function recordStickyStory(page) {
     stickyPosition: getComputedStyle(document.querySelector(".tw-process-stage-column")).position
   }));
   for (let index = 0; index < 6; index += 1) {
-    await page.locator('[data-process-step="' + index + '"]').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(380);
+    await page.locator('[data-process-step="' + index + '"]').evaluate((element) => {
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    await page.waitForTimeout(520);
     const state = await page.evaluate((index) => {
       const stage = document.querySelector(".tw-process-stage-column"), rect = stage.getBoundingClientRect();
       const active = document.querySelector('[data-process-step][data-active="true"]');
@@ -95,8 +113,10 @@ async function recordStickyStory(page) {
     await page.screenshot({ path: shot, fullPage: false, animations: "disabled" });
     summary.captures.push(path.relative(process.cwd(), shot).replace(/\\/g, "/"));
   }
-  summary.sticky.activeStateChanged = summary.sticky.chapters.filter((v) => v.active === v.requested).length >= 5;
-  summary.sticky.cardStayedNearHeader = summary.sticky.cardPositions.every((y) => y >= 80 && y <= 150);
+  summary.sticky.activeStateChanged = summary.sticky.chapters.length === 6 &&
+    summary.sticky.chapters.every((v, index) => v.active === index);
+  summary.sticky.cardStayedNearHeader = summary.sticky.cardPositions.length === 6 &&
+    summary.sticky.cardPositions.every((y) => y >= 90 && y <= 135);
 }
 
 async function main() {
@@ -134,10 +154,28 @@ async function main() {
     await page.locator("select").nth(2).selectOption("en");
     await page.locator('input[placeholder*="peanuts"]').fill("peanuts");
     await page.locator('input[type="number"]').fill("500");
-    await capture(page, "/onboarding", "onboarding", DESKTOP, "desktop");
+    await capture(page, "/onboarding", "onboarding", DESKTOP, "desktop", { navigate: false });
     await page.getByRole("button", { name: /Save food profile/i }).click();
     await page.waitForURL(/\/genie(?:$|[?#])/, { timeout: 45000 });
     summary.flow.onboardingSaved = true;
+
+    const languageSelector = page.getByRole("combobox", { name: "Genie response language" });
+    await languageSelector.selectOption("hinglish");
+    let assistantCount = await page.locator(".tw-message-assistant").count();
+    await page.locator("textarea").fill("Namaste Genie, mujhe Hinglish mein ek chhota greeting do.");
+    await page.getByRole("button", { name: /Send/i }).click();
+    await page.locator(".tw-message-assistant").nth(assistantCount).waitFor({ timeout: 45000 });
+    const hinglishReply = await page.locator(".tw-message-assistant").last().innerText();
+    summary.flow.languageHinglishObserved = hinglishReply.trim().length > 0;
+
+    await languageSelector.selectOption("en");
+    assistantCount = await page.locator(".tw-message-assistant").count();
+    await page.locator("textarea").fill("Please reply only in English. What is two plus two?");
+    await page.getByRole("button", { name: /Send/i }).click();
+    await page.locator(".tw-message-assistant").nth(assistantCount).waitFor({ timeout: 45000 });
+    const englishReply = await page.locator(".tw-message-assistant").last().innerText();
+    summary.flow.englishReplyNoHinglish = englishReply.length > 0 &&
+      !/\\b(hai|aur|kya|haan|nahi|mujhe|aap|bolo)\\b/i.test(englishReply);
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const parts = clock.split(":").map(Number), mins = parts[0] * 60 + parts[1];
@@ -151,7 +189,7 @@ async function main() {
     }
     const cartText = await page.locator(".tw-genie-workspace aside").first().innerText().catch(() => "");
     summary.flow.cartObserved = dishId ? /Mysore Masala|Sprouts Chaat|1 items/i.test(cartText) && !/0 items/.test(cartText) : false;
-    await capture(page, "/genie", "genie-cart", DESKTOP, "desktop");
+    await capture(page, "/genie", "genie-cart", DESKTOP, "desktop", { navigate: false });
     if (summary.flow.cartObserved) {
       const preview = page.getByRole("button", { name: /Preview order/i });
       summary.flow.previewHitTest = await preview.evaluate((node) => {
@@ -162,27 +200,75 @@ async function main() {
       summary.flow.previewClicked = true;
       await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).waitFor({ timeout: 15000 });
       summary.flow.previewObserved = true;
-      await capture(page, "/genie", "genie-preview", DESKTOP, "desktop");
-      await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).click();
-      await page.getByText(/Order ID:/i).waitFor({ timeout: 20000 });
+      await capture(page, "/genie", "genie-preview", DESKTOP, "desktop", { navigate: false });
+      const confirmButton = page.getByTestId("confirm-order");
+      await confirmButton.waitFor({ state: "visible", timeout: 15000 });
+      await confirmButton.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+      const confirmResponsePromise = page.waitForResponse(
+        (response) => response.url().includes("/api/chat/confirm") && response.request().method() === "POST",
+        { timeout: 120000 }
+      );
+      await confirmButton.click({ timeout: 15000 });
+      summary.flow.confirmClicked = true;
+      let confirmResponse = await confirmResponsePromise;
+      let confirmBody = await confirmResponse.json().catch(() => ({}));
+      summary.flow.confirmResponse = {
+        status: confirmResponse.status(),
+        bodyStatus: confirmBody.status ?? null,
+        message: confirmBody.message ?? confirmBody.error?.message ?? null
+      };
+      if (confirmBody.status === "reconfirm_required") {
+        summary.flow.reconfirmRequired = true;
+        const secondResponsePromise = page.waitForResponse(
+          (response) => response.url().includes("/api/chat/confirm") && response.request().method() === "POST",
+          { timeout: 120000 }
+        );
+        await confirmButton.click({ timeout: 15000 });
+        confirmResponse = await secondResponsePromise;
+        confirmBody = await confirmResponse.json().catch(() => ({}));
+        summary.flow.confirmResponse.secondStatus = confirmResponse.status();
+        summary.flow.confirmResponse.secondBodyStatus = confirmBody.status ?? null;
+      }
+      if (!confirmResponse.ok && confirmBody.status !== "already_placed") {
+        throw new Error("Confirmation route returned " + confirmResponse.status() + ": " +
+          (confirmBody.error?.message ?? confirmBody.message ?? "unknown confirmation error"));
+      }
+      await page.getByText(/Order ID:/i).waitFor({ timeout: 120000 });
       summary.flow.orderPlaced = true;
       summary.flow.orderId = await page.getByText(/Order ID:/i).first().innerText();
-      await capture(page, "/genie", "genie-placed", DESKTOP, "desktop");
-      await page.getByRole("button", { name: /Track order/i }).click();
+      const orderIdValue = summary.flow.orderId.replace("Order ID:", "").trim();
+      const orderApiResponse = await page.request.get(BASE_URL + "/api/orders/" + orderIdValue);
+      summary.flow.orderRecordVerified = orderApiResponse.ok();
+      summary.flow.orderApiStatus = orderApiResponse.status();
+      await capture(page, "/genie", "genie-placed", DESKTOP, "desktop", { navigate: false });
+      const trackResponsePromise = page.waitForResponse(
+        (response) => response.url().includes("/api/orders/") && response.request().method() === "GET",
+        { timeout: 30000 }
+      );
+      await page.getByRole("button", { name: /Track order/i }).click({ timeout: 15000 });
       summary.flow.trackClicked = true;
+      await trackResponsePromise;
       const cancel = page.getByRole("button", { name: /Cancel order/i });
       if (await cancel.isEnabled().catch(() => false)) {
-        await cancel.click();
-        await page.getByText(/CANCELLED/i).waitFor({ timeout: 15000 });
+        const cancelResponsePromise = page.waitForResponse(
+          (response) => response.url().includes("/api/orders/") && response.request().method() === "DELETE",
+          { timeout: 30000 }
+        );
+        await cancel.click({ timeout: 15000 });
+        const cancelResponse = await cancelResponsePromise;
+        summary.flow.cancelHttpStatus = cancelResponse.status();
+        await page.getByText(/CANCELLED/i).waitFor({ timeout: 30000 });
         summary.flow.cancelled = true;
       } else summary.flow.cancelBlocked = "Cancellation was already outside the allowed state.";
       summary.flow.cancelDisabledAfterward = !(await cancel.isEnabled().catch(() => false));
-      await capture(page, "/genie", "genie-cancelled", DESKTOP, "desktop");
+      await capture(page, "/genie", "genie-cancelled", DESKTOP, "desktop", { navigate: false });
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForTimeout(1300);
       summary.flow.reloadRestoredChat = await page.locator(".tw-message-user, .tw-message-assistant").count() > 0;
       summary.flow.reloadRestoredOrderCard = await page.getByText(/Order ID:/i).count() > 0;
-      await capture(page, "/genie", "genie-reload", DESKTOP, "desktop");
+      summary.flow.languagePersisted = await page.getByRole("combobox", { name: "Genie response language" }).inputValue().catch(() => "") === "en";
+      await capture(page, "/genie", "genie-reload", DESKTOP, "desktop", { navigate: false });
       await page.goto(BASE_URL + "/orders", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForTimeout(800);
       summary.flow.ordersListedCancelled = await page.getByText(/CANCELLED/i).count() > 0;
@@ -193,7 +279,16 @@ async function main() {
     await page.goto(BASE_URL + "/genie", { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForTimeout(900);
     summary.flow.mobileComposerVisible = await page.locator(".tw-chat-composer").isVisible().catch(() => false);
-    await capture(page, "/genie", "genie", MOBILE, "mobile");
+    summary.flow.mobileComposerNotCovered = summary.flow.mobileComposerVisible &&
+      await page.locator(".tw-chat-composer").evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, Math.max(0, rect.top + 12));
+        return Boolean(hit && (element.contains(hit) || hit.closest(".tw-chat-composer")));
+      });
+    await page.locator("textarea").fill("Add dish " + (summary.flow.dishId ?? "D1731") + " to my cart if the restaurant is still open. Use its exact dish ID.");
+    await page.getByRole("button", { name: /Send/i }).click();
+    await page.waitForTimeout(18000);
+    await capture(page, "/genie", "genie", MOBILE, "mobile", { navigate: false });
     const openCart = page.locator(".tw-mobile-cart-trigger");
     if (await openCart.isVisible().catch(() => false)) {
       await openCart.click();
@@ -206,7 +301,9 @@ async function main() {
       if (await mobilePreview.isEnabled().catch(() => false)) {
         await mobilePreview.click();
         summary.flow.mobilePreviewClicked = true;
-        await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).waitFor({ timeout: 12000 });
+        await page.getByTestId("confirm-order").waitFor({ state: "visible", timeout: 20000 });
+        summary.flow.mobilePreviewCardObserved = true;
+        await capture(page, "/genie", "genie-mobile-preview", MOBILE, "mobile", { navigate: false, fullPage: false });
         await page.getByRole("button", { name: /Dismiss/i }).click().catch(() => {});
       }
     }

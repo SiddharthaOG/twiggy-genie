@@ -66,9 +66,9 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
       ? Promise.resolve()
       : new Promise<void>((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
 
-    const minimumHold = new Promise<void>((resolve) => { minHold = window.setTimeout(resolve, 1850); });
+    const minimumHold = new Promise<void>((resolve) => { minHold = window.setTimeout(resolve, 1700); });
     const readiness = Promise.all([fontReady, paintReady, pageReady, minimumHold]);
-    const hardStop = new Promise<void>((resolve) => { watchdog = window.setTimeout(resolve, 2100); });
+    const hardStop = new Promise<void>((resolve) => { watchdog = window.setTimeout(resolve, 1900); });
 
     void Promise.race([readiness, hardStop]).then(() => {
       if (!active) return;
@@ -99,7 +99,7 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
           initial={{ opacity: 0, clipPath: "inset(0 0 0 0)" }}
           animate={{ opacity: 1, clipPath: "inset(0 0 0 0)" }}
           exit={{ clipPath: "inset(0 0 100% 0)", opacity: 1 }}
-          transition={{ opacity: { duration: .16 }, clipPath: { duration: reduced ? .18 : .62, ease: [0.76, 0, 0.24, 1] } }}
+          transition={{ opacity: { duration: .16 }, clipPath: { duration: reduced ? .18 : .55, ease: [0.76, 0, 0.24, 1] } }}
           aria-label="Preparing your Genie"
           role="status"
         >

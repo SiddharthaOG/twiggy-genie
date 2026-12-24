@@ -12,6 +12,7 @@ import { ToolTrace } from "./tool-trace";
 import { ChatMessage } from "./chat-message";
 import { PlacedOrderCard, type OrderSnapshot } from "@/components/orders/placed-order-card";
 import { LanguageSelector } from "@/components/chat/language-selector";
+import { requestOrderConfirmation } from "@/components/chat/confirm-order";
 
 type Conversation = {
   id: string;
@@ -165,18 +166,9 @@ export function GenieChat() {
     setPreviewError("");
     setNotice("");
     try {
-      const response = await fetch("/api/chat/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ conversationId: conversation.id, confirmHighValue: true })
-      });
-      const body = await response.json() as {
-        status?: string;
-        message?: string;
-        result?: unknown;
-        orderId?: string;
-        error?: { code?: string; message?: string };
-      };
+      // The authenticated server resolves the pending confirmation ID from this conversation.
+      // The browser sends no confirmation ID and cannot substitute or mint one.
+      const { ok, body } = await requestOrderConfirmation(conversation.id, true);
       if (body.status === "reconfirm_required") {
         setReconfirm(true);
         setNotice(body.message ?? "One more confirmation is required.");
@@ -385,7 +377,7 @@ function ChatWorkspace({
                 </p>
               )}
               {reconfirm && <p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">The server has recorded the first acknowledgement request. Confirm once more to place the order.</p>}
-              <Button className="mt-4 w-full" tone="dark" onClick={handleApprove} disabled={confirming}>
+              <Button data-testid="confirm-order" motionEnabled={false} className="mt-4 w-full" tone="dark" onClick={handleApprove} disabled={confirming}>
                 {confirming ? "Confirming…" : reconfirm ? "Yes, place this order" : "Yes, place order"} <span aria-hidden>→</span>
               </Button>
             </div>

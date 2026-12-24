@@ -172,3 +172,16 @@ docker run --rm -p 3000:3000 --env-file .env.local twiggy-genie
 - **Evaluation:** preserve the measured **11/25** result. This visual release does not claim a new model benchmark.
 - **Acceptance boundary:** the mobile-cart-overlay issue was corrected in PR #12 and promoted in PR #13. The post-polish capture summary is the source of truth for Preview/confirmation/order lifecycle, reload restoration and mobile sheet acceptance. Anything not recorded as passed remains unverified.
 - **Protected scope:** MCP transport, evaluation-token route, policy engine, confirmation transaction, model defaults, route duration and evaluation scripts remain outside this UI-only release.
+
+## Production acceptance checkpoint - 24 December 2026
+
+- Production URL: https://twiggy-genie-lac.vercel.app
+- Pre-fix main SHA: `cd43d69c4caeeb56a0c84594a0640db716cec71c`
+- Pre-fix deployment: `dpl_23yDidyGnmd9SnAghDAE2v41brzS` (READY, sin1). The final merge SHA and deployment for the confirmation/capture correction are reported with its release.
+- UI changes in the prior release: sticky six-step dining narrative, chapter illustrations/progress, readiness-led cream-paper preloader, reduced-motion behavior, shared button/nav/touch interactions, and mobile cart sheet.
+- Confirmation route: the browser posts only the active conversation ID to `/api/chat/confirm`; the authenticated route resolves the pending confirmation ID from the owned conversation and invokes `place_order` with that server-owned ID.
+- Known capture-harness issue: the previous screenshot helper navigated to `/genie` after rendering the in-memory preview and before clicking Confirm. That discarded the client preview state. The corrected helper captures the current page without navigation; the correction does not weaken the server confirmation or policy gate.
+- Availability: opening hours are evaluated server-side using current local time and fail closed. D1444 is tested before 23:00 IST; D1731 uses its restaurant's 18:00-02:00 IST window. Record the timestamp and server outcome.
+- Evaluation remains the measured **11/25**. This frontend/acceptance correction does not change the model evaluation.
+- Authenticated placement, tracking, cancellation, reload restoration, mobile preview, and Neon evidence are not claimed until recorded in the post-release `capture-summary.json` and matching database rows under `reports/design_iteration/2026-12-24/after-3/`.
+- MCP transport, eval-token route, policy engine, confirmation transaction, model defaults, 90-second chat route, and evaluation scripts remain protected and unchanged.
