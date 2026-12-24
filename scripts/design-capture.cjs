@@ -175,7 +175,9 @@ async function main() {
     await page.locator(".tw-message-assistant").nth(assistantCount).waitFor({ timeout: 45000 });
     const englishReply = await page.locator(".tw-message-assistant").last().innerText();
     summary.flow.englishReplyNoHinglish = englishReply.length > 0 &&
-      !/(hai|aur|kya|haan|nahi|mujhe|aap|bolo)/i.test(englishReply);
+    const englishTokens = englishReply.toLowerCase().split(/[^a-z]+/);
+    summary.flow.englishReplyNoHinglish = englishTokens.length > 0 &&
+      !englishTokens.some((word) => ["hai", "aur", "kya", "haan", "nahi", "mujhe", "aap", "bolo"].includes(word));
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const parts = clock.split(":").map(Number), mins = parts[0] * 60 + parts[1];
