@@ -95,8 +95,8 @@ export function ChatMessage({ role, text }: { role: "user" | "assistant"; text: 
   return (
     <div className={user ? "flex justify-end" : "flex justify-start"}>
       <div className={user
-        ? "max-w-[88%] rounded-[22px] rounded-br-md bg-[var(--tw-espresso)] px-4 py-3 text-sm leading-6 text-[var(--tw-paper)]"
-        : "max-w-[92%] rounded-[22px] rounded-bl-md border border-[var(--tw-line)] bg-white/75 px-4 py-3 text-sm leading-6 text-[var(--tw-cocoa)]"}>
+        ? "tw-message-user max-w-[88%] rounded-[22px] rounded-br-md border border-[var(--tw-line)] bg-[var(--tw-cream-2)] px-4 py-3 text-sm leading-6 text-[var(--tw-espresso)]"
+        : "tw-message-assistant max-w-[92%] rounded-[22px] rounded-bl-md border border-[var(--tw-line)] bg-white/88 px-4 py-3 text-sm leading-6 text-[var(--tw-cocoa)]"}>
         {user ? <p className="whitespace-pre-wrap">{text}</p> : <div className="space-y-2">{renderAssistantText(text)}</div>}
       </div>
     </div>

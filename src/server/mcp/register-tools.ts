@@ -139,12 +139,13 @@ function success(value: unknown) {
 export function registerTwiggyTools(server: McpServer): void {
   server.registerTool("search_restaurants", {
     title: "Search restaurants",
-    description: "Find policy-filtered restaurants; menu_preview provides compatible dish IDs. Add exact matches directly; call get_menu only if absent or full menu requested.",
+    description: "Find policy-filtered restaurants; menu_preview provides compatible dish IDs. For broad requests such as spicy vegetarian food under ₹300, omit query and cuisine; use spice_preference to rank previews, max_dish_price for a per-dish ceiling, and constraints for profile/order limits. Use query only for a concrete dish or restaurant name. Never pass descriptive preferences as cuisine or strict filters. Add exact matches directly; call get_menu only if absent or full menu requested.",
     inputSchema: z.object({
       query: z.string().max(120).optional(), city: z.string().max(80).optional(),
       cuisine: z.string().max(80).optional(), veg_only: z.boolean().optional(),
       max_dish_price: z.number().int().nonnegative().optional(), min_rating: z.number().min(0).max(5).optional(),
-      max_eta_minutes: z.number().int().positive().optional(), open_now: z.boolean().optional(),
+      max_eta_minutes: z.number().int().positive().optional(),
+      spice_preference: z.enum(["spicy", "mild"]).optional(), open_now: z.boolean().optional(),
       limit: z.number().int().min(1).max(25).optional(), constraints: constraintsSchema
     }),
     outputSchema: searchOutput
