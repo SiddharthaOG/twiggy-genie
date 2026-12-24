@@ -319,8 +319,18 @@ export async function trackOrder(userId: string, orderId: string) {
   const [restaurant] = await getDb().select().from(restaurants)
     .where(eq(restaurants.id, order.restaurantId)).limit(1);
   const eta = await getOrderEta(userId, orderId);
+  const items = await getDb().select({
+    name: orderItems.name,
+    quantity: orderItems.quantity,
+    unit_price: orderItems.unitPrice
+  }).from(orderItems).where(eq(orderItems.orderId, orderId));
   return {
-    order_id: order.id, status: state.status, eta_minutes: eta,
+    order_id: order.id,
+    status: state.status,
+    placed_at: order.placedAt.toISOString(),
+    total: order.total,
+    items,
+    eta_minutes: eta,
     can_cancel: !order.cancelledAt && state.status !== "OUT_FOR_DELIVERY" && state.status !== "DELIVERED",
     timeline: state.timeline,
     restaurant: restaurant ? { id: restaurant.id, name: safeName(restaurant.name) } : null
