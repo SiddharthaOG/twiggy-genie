@@ -5,6 +5,7 @@ import { getSessionUser } from "@/src/server/auth/session";
 import { getDb } from "@/src/server/db/client";
 import { conversations,orders } from "@/src/server/db/schema";
 import { createGenieMcpClient } from "@/src/server/chat/mcp-client";
+import { buildPlaceOrderToolCall } from "@/src/server/chat/confirmation-tool-call";
 export const runtime="nodejs";
 const schema=z.object({conversationId:z.uuid(),confirmHighValue:z.boolean().default(false)});
 function readPayload(result:{content:Array<{type:string;text?:string}>;structuredContent?:unknown}){
@@ -24,9 +25,10 @@ export async function POST(request:Request){
  let client:Awaited<ReturnType<typeof createGenieMcpClient>>["client"]|undefined;
  try{
   const connection=await createGenieMcpClient(user.id,conversation.id);client=connection.client;
-  const result=await client.callTool({name:"place_order",arguments:{
-   confirmation_id:conversation.pendingConfirmationId,confirm_high_value:conversation.pendingRequiresHighValue&&parsed.data.confirmHighValue
-  }});
+  const result=await client.callTool(buildPlaceOrderToolCall({
+   pendingConfirmationId:conversation.pendingConfirmationId,
+   pendingRequiresHighValue:conversation.pendingRequiresHighValue
+  },parsed.data.confirmHighValue));
   const payload=readPayload(result as {content:Array<{type:string;text?:string}>;structuredContent?:unknown});
   if(result.isError){
    const text=JSON.stringify(payload);

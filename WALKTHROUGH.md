@@ -32,3 +32,9 @@ The current documented evaluation result is 11/25. It is a measured baseline, no
 - Keep MCP, eval-token, policy and confirmation transaction code protected during visual work.
 - Do not claim authenticated order acceptance until browser state and server-side order records agree.
 - Keep .env.local, provider keys, database URLs, bearer tokens and other secrets out of Git.
+
+## Confirmation button request path
+
+The preview's Confirm button calls `requestOrderConfirmation(conversationId, confirmHighValue)`, which posts to the authenticated `/api/chat/confirm` route. The browser does not send a confirmation ID. The route authenticates the session, loads the user's conversation, verifies that a pending confirmation exists and that the state is not idle, then reads the server-owned `pendingConfirmationId`. The server MCP client invokes `place_order` with that ID and the high-value acknowledgement flag. The order tool/transaction continues to enforce ownership, cart hash, expiry, policy and single-use rules.
+
+The Playwright capture helper must take screenshots from the current page state without navigating after a preview is displayed. Reloading `/genie` clears the in-memory preview card and is not a valid way to capture that intermediate state. The acceptance script records the guarded confirmation endpoint's response and waits for a database-backed order snapshot before testing Track and Cancel.
