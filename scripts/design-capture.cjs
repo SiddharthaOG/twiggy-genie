@@ -174,7 +174,6 @@ async function main() {
     await page.getByRole("button", { name: /Send/i }).click();
     await page.locator(".tw-message-assistant").nth(assistantCount).waitFor({ timeout: 45000 });
     const englishReply = await page.locator(".tw-message-assistant").last().innerText();
-    summary.flow.englishReplyNoHinglish = englishReply.length > 0 &&
     const englishTokens = englishReply.toLowerCase().split(/[^a-z]+/);
     summary.flow.englishReplyNoHinglish = englishTokens.length > 0 &&
       !englishTokens.some((word) => ["hai", "aur", "kya", "haan", "nahi", "mujhe", "aap", "bolo"].includes(word));
