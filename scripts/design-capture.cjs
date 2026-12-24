@@ -175,7 +175,7 @@ async function main() {
     await page.locator(".tw-message-assistant").nth(assistantCount).waitFor({ timeout: 45000 });
     const englishReply = await page.locator(".tw-message-assistant").last().innerText();
     summary.flow.englishReplyNoHinglish = englishReply.length > 0 &&
-      !/\\b(hai|aur|kya|haan|nahi|mujhe|aap|bolo)\\b/i.test(englishReply);
+      !/(hai|aur|kya|haan|nahi|mujhe|aap|bolo)/i.test(englishReply);
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const parts = clock.split(":").map(Number), mins = parts[0] * 60 + parts[1];
@@ -196,9 +196,16 @@ async function main() {
         const r = node.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
         return { target: hit?.tagName, ownButton: hit === node || node.contains(hit), mobileBar: Boolean(hit?.closest(".tw-mobile-cart-trigger")) };
       });
-      await preview.click({ timeout: 8000 });
+      const previewResponsePromise = page.waitForResponse(
+        (response) => response.url().includes("/api/cart/preview") && response.request().method() === "POST",
+        { timeout: 30000 }
+      );
+      await preview.click({ timeout: 12000 });
+      const previewResponse = await previewResponsePromise;
+      const previewBody = await previewResponse.json().catch(() => ({}));
+      summary.flow.confirmationId = previewBody.confirmation_id ?? null;
       summary.flow.previewClicked = true;
-      await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).waitFor({ timeout: 15000 });
+      await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).waitFor({ timeout: 20000 });
       summary.flow.previewObserved = true;
       await capture(page, "/genie", "genie-preview", DESKTOP, "desktop", { navigate: false });
       const confirmButton = page.getByTestId("confirm-order");

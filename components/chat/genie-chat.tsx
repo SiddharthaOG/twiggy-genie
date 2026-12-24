@@ -174,7 +174,7 @@ export function GenieChat() {
         setNotice(body.message ?? "One more confirmation is required.");
         return false;
       }
-      if (!response.ok) throw new Error(body.error?.message ?? "Could not place order.");
+      if (!ok) throw new Error(body.error?.message ?? "Could not place order.");
 
       const orderId = body.orderId ?? findOrderId(body.result);
       let placedOrder = orderId ? await fetchOrderSnapshot(orderId) : null;
