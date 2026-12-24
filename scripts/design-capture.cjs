@@ -194,9 +194,9 @@ async function main() {
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const parts = clock.split(":").map(Number), mins = parts[0] * 60 + parts[1];
-    const dishId = mins >= 1080 && mins < 1380 ? "D1731" : mins < 1380 ? "D1444" : null;
+    const dishId = mins >= 1080 || mins < 120 ? "D1731" : mins < 1380 ? "D1444" : null;
     summary.flow.dishId = dishId;
-    summary.flow.availabilityOutcome = dishId ? "Requested a server-side open-hours check for " + dishId + " at " + clock + " IST." : "After 23:00 IST: no add attempted; fail-closed.";
+    summary.flow.availabilityOutcome = dishId ? "Requested a server-side open-hours check for " + dishId + " at " + clock + " IST." : "No configured acceptance dish is eligible at this IST time; fail-closed.";
     if (dishId) {
       await page.locator("textarea").fill("Add dish " + dishId + " to my cart only if its restaurant is open right now. Use the exact dish ID " + dishId + ".");
       await page.getByRole("button", { name: /Send/i }).click();
@@ -319,7 +319,6 @@ async function main() {
       assertResult("desktop.reload.language-persisted", summary.flow.languagePersisted);
       await capture(page, "/genie", "genie-cancelled-reload", DESKTOP, "desktop", { navigate: false });
 
-      const orderIdValue = summary.flow.orderId.replace("Order ID:", "").trim();
       await page.goto(BASE_URL + "/orders", { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.getByTestId("order-list-item").first().waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
       await page.waitForFunction(
@@ -436,10 +435,14 @@ async function main() {
     ).catch(() => false);
     assertResult("mobile.orders.cancelled-order-present", summary.flow.mobileOrdersListedCancelled);
     await capture(page, "/orders", "orders", MOBILE, "mobile", { navigate: false, fullPage: true });
-    const orderIdValue = summary.flow.orderId.replace("Order ID:", "").trim();
-    await page.goto(BASE_URL + "/orders/" + orderIdValue, { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.getByTestId("order-status").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
-    await capture(page, "/orders/" + orderIdValue, "order-details", MOBILE, "mobile", { navigate: false, fullPage: true });
+    const mobileOrderId = typeof summary.flow.orderId === "string"
+      ? summary.flow.orderId.replace("Order ID:", "").trim()
+      : "";
+    if (mobileOrderId) {
+      await page.goto(BASE_URL + "/orders/" + mobileOrderId, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.getByTestId("order-status").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      await capture(page, "/orders/" + mobileOrderId, "order-details", MOBILE, "mobile", { navigate: false, fullPage: true });
+    }
   } catch (error) {
     summary.fatalError = error instanceof Error ? error.name + ": " + error.message : String(error);
   } finally {
