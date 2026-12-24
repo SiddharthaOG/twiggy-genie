@@ -5,7 +5,7 @@ import { normalizeAllergens, normalizeCity, restaurantIsOpenNow, type VegType } 
 import { calculateEta, haversineKm } from "./location";
 import { assertDishAllowed, DomainError, mergeConstraints, dishFitsBudgetFilter } from "./policy";
 import { loadProfile } from "./user-context";
-import { buildSearchMenuPreview, matchesDishQuery } from "./search-utils";
+import { buildSearchMenuPreview, isBroadCuisineLabel, matchesDishQuery, normalizeDishSearchQuery } from "./search-utils";
 
 const safeName = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 80);
 
@@ -17,6 +17,7 @@ export type SearchRestaurantInput = {
   max_dish_price?: number;
   min_rating?: number;
   max_eta_minutes?: number;
+  spice_preference?: "spicy" | "mild";
   open_now?: boolean;
   limit?: number;
   constraints?: EffectiveConstraints;
@@ -41,9 +42,9 @@ export async function searchRestaurants(userId: string, input: SearchRestaurantI
 
   const menu = await db.select().from(dishes).where(inArray(dishes.restaurantId, rows.map(row => row.id)));
   const constraints = mergeConstraints(profile, await activeCartConstraints(userId), input.constraints);
-  const query = input.query?.trim();
-  const normalizedQuery = query?.toLowerCase();
-  const cuisine = input.cuisine?.trim().toLowerCase();
+  const normalizedQuery = normalizeDishSearchQuery(input.query);
+  const rawCuisine = input.cuisine?.trim();
+  const cuisine = isBroadCuisineLabel(rawCuisine) ? undefined : rawCuisine?.toLowerCase();
   const limit = Math.max(1, Math.min(input.limit ?? 10, 25));
 
   const results = rows.flatMap(restaurant => {
@@ -73,7 +74,7 @@ export async function searchRestaurants(userId: string, input: SearchRestaurantI
     const restaurantMatches = !normalizedQuery
       || restaurant.name.toLowerCase().includes(normalizedQuery)
       || restaurant.cuisine.toLowerCase().includes(normalizedQuery);
-    const matchingDishExists = Boolean(query && compatible.some(dish => matchesDishQuery(dish.name, query)));
+    const matchingDishExists = Boolean(normalizedQuery && compatible.some(dish => matchesDishQuery(dish.name, normalizedQuery)));
     if (normalizedQuery && !restaurantMatches && !matchingDishExists) return [];
     if (!compatible.length) return [];
 
@@ -95,7 +96,7 @@ export async function searchRestaurants(userId: string, input: SearchRestaurantI
       allergens: normalizeAllergens(dish.allergens),
       prepMinutes: dish.prepMinutes,
       rating: dish.rating
-    })), query, 4);
+    })), normalizedQuery, 4, input.spice_preference);
 
     return [{
       id: restaurant.id,

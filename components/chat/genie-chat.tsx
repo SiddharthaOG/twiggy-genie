@@ -11,6 +11,7 @@ import { completedCartToolKey } from "./cart-tool-invalidation";
 import { ToolTrace } from "./tool-trace";
 import { ChatMessage } from "./chat-message";
 import { PlacedOrderCard, type OrderSnapshot } from "@/components/orders/placed-order-card";
+import { LanguageSelector } from "@/components/chat/language-selector";
 
 type Conversation = {
   id: string;
@@ -304,13 +305,13 @@ function ChatWorkspace({
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
-      <section className="card flex min-h-[670px] flex-col overflow-hidden">
+      <section className="tw-genie-stage card flex min-h-[min(76vh,800px)] flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]">✳</span>
             <div><h1 className="display-font text-2xl">Genie</h1><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div>
           </div>
-          <div className="flex gap-2"><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
+          <div className="flex flex-wrap items-center justify-end gap-2"><LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
