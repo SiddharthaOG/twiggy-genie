@@ -63,7 +63,7 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
           <h3 className="display-font mt-1 text-2xl">{data.restaurant?.name ?? "Your order"}</h3>
           <p className="mt-1 text-[10px] text-[var(--tw-muted)]">Order ID: {data.order_id}</p>
         </div>
-        <span className="rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
+        <span data-testid="order-status" className="rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
           {data.status.replaceAll("_", " ")}
         </span>
       </div>
@@ -97,7 +97,7 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
         <Button tone="dark" onClick={() => void track()} disabled={busy !== null}>
           {busy === "track" ? "Refreshing…" : "Track order →"}
         </Button>
-        <Button tone="outline" onClick={() => void cancel()} disabled={busy !== null || !data.can_cancel}>
+        <Button data-testid="cancel-order" tone="outline" onClick={() => void cancel()} disabled={busy !== null || !data.can_cancel}>
           {busy === "cancel" ? "Cancelling…" : "Cancel order"}
         </Button>
         <Link href={"/orders/" + data.order_id} className="inline-flex items-center px-2 text-xs font-semibold underline underline-offset-4">

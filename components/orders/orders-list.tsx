@@ -48,7 +48,7 @@ export function OrdersList() {
   return (
     <div className="grid gap-3">
       {rows.map((row) => (
-        <Link href={"/orders/" + row.id} key={row.id} className="card flex items-center justify-between gap-4 p-5 transition hover:-translate-y-0.5">
+        <Link href={"/orders/" + row.id} key={row.id} data-testid="order-list-item" className="card flex items-center justify-between gap-4 p-5 transition hover:-translate-y-0.5">
           <div className="min-w-0">
             <p className="text-sm font-bold">{row.restaurantName}</p>
             <p className="mt-1 text-xs text-[var(--tw-muted)]">{new Date(row.placedAt).toLocaleString("en-IN")}</p>
@@ -56,7 +56,7 @@ export function OrdersList() {
               {row.tracking.items.map((item) => item.quantity + " × " + item.name).join(", ")}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="inline-flex rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
+              <span data-testid="order-status" className="inline-flex rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
                 {row.tracking.status.replaceAll("_", " ")}
               </span>
               <span className="text-[10px] text-[var(--tw-muted)]">
