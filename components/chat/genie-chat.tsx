@@ -304,26 +304,36 @@ function ChatWorkspace({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
-      <section className="tw-genie-stage card flex min-h-[min(76vh,800px)] flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
+    <div className="tw-genie-workspace grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <section className="tw-chat-panel card flex min-h-[min(74vh,780px)] flex-col overflow-hidden">
+        <div className="tw-genie-panel-head flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]">✳</span>
             <div><h1 className="display-font text-2xl">Genie</h1><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2"><LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
+          <div className="tw-header-controls flex flex-wrap items-center justify-end gap-2"><LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+        <div className="tw-conversation-feed flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
           {messages.length === 0 && (
-            <div className="max-w-lg py-8">
-              <p className="eyebrow text-[var(--tw-action)]">What sounds good?</p>
-              <h2 className="display-font mt-3 text-4xl leading-tight">A craving, a constraint, or just a mood.</h2>
-              <p className="mt-3 text-sm leading-7 text-[var(--tw-muted)]">Try “spicy vegetarian food under ₹300, no peanuts” or “Jain lunch that arrives in 30 minutes”.</p>
-              <div className="mt-6 flex flex-wrap gap-2">
-                {["Something spicy under ₹300", "Jain lunch, not too spicy", "A quick dinner for one"].map((value) => (
-                  <button key={value} onClick={() => void sendMessage({ text: value })} className="rounded-full border border-[var(--tw-line)] bg-white px-4 py-2 text-xs font-semibold hover:border-[var(--tw-action)]">{value}</button>
-                ))}
+            <div className="tw-empty-state grid content-center gap-8 py-5">
+              <div>
+                <p className="eyebrow text-[var(--tw-action)]">Your table · 01 / 06</p>
+                <h2 className="display-font mt-4">A craving, a constraint, a mood — start there.</h2>
+                <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">Tell Genie what sounds good. Your diet, allergens and budget travel with the request, and every order stays yours to approve.</p>
+                <div className="mt-7 flex flex-wrap gap-2">
+                  {["Something spicy under ₹300", "Jain lunch, not too spicy", "A quick dinner for one"].map((value) => (
+                    <button key={value} onClick={() => void sendMessage({ text: value })} className="rounded-full border border-[var(--tw-line)] bg-white/85 px-4 py-3 text-xs font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--tw-action)]">{value} <span aria-hidden>↗</span></button>
+                  ))}
+                </div>
+                <div className="mt-8 flex flex-wrap gap-2"><ConstraintChip tone="green">Rules stay active</ConstraintChip><ConstraintChip tone="amber">No silent substitutions</ConstraintChip><ConstraintChip>Nothing placed without your yes</ConstraintChip></div>
+              </div>
+              <div className="tw-empty-plate-card">
+                <span className="tw-ambient-steam" style={{ left: "36%" }} aria-hidden="true" />
+                <span className="tw-ambient-steam" style={{ left: "50%", animationDelay: "-1.7s" }} aria-hidden="true" />
+                <span className="tw-ambient-steam" style={{ left: "64%", animationDelay: "-3s" }} aria-hidden="true" />
+                <div className="tw-empty-plate" aria-hidden="true" />
+                <div className="absolute bottom-5 left-5 right-5 flex items-center justify-between text-[10px] text-[var(--tw-muted)]"><span>Cooked around your rules</span><span className="font-bold tracking-widest text-[var(--tw-action)]">✳ GENIE</span></div>
               </div>
             </div>
           )}
@@ -382,7 +392,7 @@ function ChatWorkspace({
           )}
         </div>
 
-        <form onSubmit={submit} className="border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">
+        <form onSubmit={submit} className="tw-chat-composer border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">
           <div className="flex items-end gap-2 rounded-[20px] border border-[var(--tw-line)] bg-white p-2 focus-within:border-[var(--tw-action)]">
             <textarea value={input} onChange={(event) => setInput(event.target.value)} rows={1} placeholder="Tell Genie what you're craving…" className="max-h-32 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none" onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
