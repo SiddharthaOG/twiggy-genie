@@ -346,11 +346,19 @@ async function main() {
     const textarea = composer.locator("textarea");
     summary.flow.mobileComposerVisible = await composer.isVisible().catch(() => false);
     summary.flow.mobileComposerUsable = summary.flow.mobileComposerVisible && await textarea.isEnabled().catch(() => false);
+    if (summary.flow.mobileComposerVisible) {
+      await textarea.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    }
     summary.flow.mobileComposerNotCovered = summary.flow.mobileComposerVisible &&
-      await composer.evaluate((element) => {
+      await textarea.evaluate((element) => {
         const rect = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.left + rect.width / 2, Math.max(0, rect.top + 12));
-        return Boolean(hit && (element.contains(hit) || hit.closest(".tw-chat-composer")));
+        const visibleTop = Math.max(0, rect.top);
+        const visibleBottom = Math.min(innerHeight, rect.bottom);
+        if (visibleBottom <= visibleTop) return false;
+        const x = Math.min(innerWidth - 1, Math.max(0, rect.left + rect.width / 2));
+        const y = visibleTop + (visibleBottom - visibleTop) / 2;
+        const hit = document.elementFromPoint(x, y);
+        return Boolean(hit && (hit === element || element.contains(hit) || hit.closest(".tw-chat-composer")));
       });
     assertResult("mobile.composer.visible", summary.flow.mobileComposerVisible);
     assertResult("mobile.composer.usable", summary.flow.mobileComposerUsable);
