@@ -4,6 +4,8 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
+export type LanguagePreference = "en" | "hinglish" | "hi" | "auto";
+
 export type EffectiveConstraints = {
   diet?: "veg" | "jain" | "eggetarian" | "nonveg";
   exclude_allergens?: string[];
@@ -46,6 +48,7 @@ export const profiles = pgTable("profiles", {
   defaultBudget: integer("default_budget").notNull().default(500),
   lat: doublePrecision("lat").notNull(),
   lng: doublePrecision("lng").notNull(),
+  language: text("language", { enum: ["en", "hinglish", "hi", "auto"] }).notNull().default("en"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
 });
 

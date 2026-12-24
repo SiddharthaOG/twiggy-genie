@@ -18,7 +18,8 @@ const schema=z.object({
  city:z.string().trim().min(1).max(80).optional(),
  diet:z.enum(["veg","jain","eggetarian","nonveg"]).optional(),
  allergens:z.array(z.string().min(1).max(80)).optional(),
- budget:z.number().int().nonnegative().max(100000).optional()
+ budget:z.number().int().nonnegative().max(100000).optional(),
+ language:z.enum(["en","hinglish","hi","auto"]).optional()
 });
 export async function PATCH(request:Request){
  const user=await getSessionUser(); if(!user)return NextResponse.json({error:{code:"UNAUTHORIZED"}},{status:401});
@@ -29,6 +30,7 @@ export async function PATCH(request:Request){
  if(v.diet!==undefined)update.diet=normalizeDiet(v.diet);
  if(v.allergens!==undefined)update.allergens=normalizeAllergens(v.allergens);
  if(v.budget!==undefined)update.defaultBudget=v.budget;
+ if(v.language!==undefined)update.language=v.language;
  if(v.city!==undefined){
   const city=normalizeCity(v.city);
   if(!SUPPORTED_CITIES.includes(city as typeof SUPPORTED_CITIES[number]))return NextResponse.json({error:{code:"NOT_SERVICEABLE"}},{status:400});
