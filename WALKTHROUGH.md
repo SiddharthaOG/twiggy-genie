@@ -56,3 +56,31 @@ A production acceptance order was created and cancelled on 24 December 2026:
 - The synthetic acceptance user was deleted after evidence collection.
 
 This is browser and database acceptance evidence, not an improvement to the model-intent evaluation. The documented evaluation remains **11/25**. The final acceptance report separately records reload, history/detail and mobile results; never infer these from the successful order transaction alone.
+
+
+## Final production acceptance - 24 December 2026
+
+The final combined capture completed against `https://twiggy-genie-lac.vercel.app` from main application commit `14f1ebc276c18557f3b60a5eda8990e409f799b3` / deployment `dpl_2nhswxonnmni4QVzSYWfmPMLPa6N` (READY, sin1). Artifacts were written to `reports/design_iteration/2026-12-24/after-4/`.
+
+The desktop transaction was completed end-to-end:
+- D1731 Sprouts Chaat (Special), Biryani Hub 70, one item, total ₹270.
+- Confirm returned HTTP 200 with `status: placed`; authenticated order lookup returned HTTP 200.
+- Track returned HTTP 200.
+- Cancel returned HTTP 200; the badge showed `CANCELLED` and the Cancel button became disabled.
+- Reload restored chat history and the cancelled order card.
+- Desktop `/orders` and `/orders/[id]` both showed the cancelled order.
+
+Neon recorded confirmation `used_at` = order `placed_at` = `2026-12-24T13:52:31.799Z`, and `cancelled_at` = `2026-12-24T13:52:33.922Z`. The profile held language `en` and allergen exclusion `peanuts`. The synthetic user was deleted after this evidence was recorded.
+
+Mobile at 390×844:
+- Composer was visible and enabled.
+- Cart trigger and bottom sheet opened.
+- Preview rendered; hit-testing found the Confirm button and no cart overlay was present.
+- Mobile `/orders` and order detail showed the cancelled order.
+- The separate composer point hit-test was inconclusive because the sampled coordinate was outside the viewport; do not report that particular overlap assertion as passed. No horizontal overflow was measured.
+
+The final capture produced no console errors, page errors, failed requests or HTTP 5xx responses. The loader measured 2,642 ms. The measured model evaluation remains **11/25**.
+
+### Remaining sticky-card limitation
+
+The six chapter active states all matched 01→06, but the stage wrapper positions were `305, 112, 112, 112, 112, 42px`. The 96px padding added to the outer grid did not extend the sticky grid-row containing block, so Chapter 06 still exits its 112px offset. A correct follow-up must extend the right-hand grid item / chapter column's height, not merely the outer grid container. This was not silently marked as fixed.
