@@ -126,7 +126,7 @@ async function main() {
     await page.locator('input[name="allergens"]').fill("peanuts");
     await page.locator('input[name="budget"]').fill("500");
     await page.getByRole("button", { name: /Create account/i }).click();
-    await page.waitForURL(/\\/onboarding(?:$|[?#])/, { timeout: 45000 });
+    await page.waitForURL(/\/onboarding(?:$|[?#])/, { timeout: 45000 });
     summary.flow.accountCreated = true;
     await page.waitForTimeout(800);
     await page.locator("select").nth(0).selectOption("Hyderabad");
@@ -136,7 +136,7 @@ async function main() {
     await page.locator('input[type="number"]').fill("500");
     await capture(page, "/onboarding", "onboarding", DESKTOP, "desktop");
     await page.getByRole("button", { name: /Save food profile/i }).click();
-    await page.waitForURL(/\\/genie(?:$|[?#])/, { timeout: 45000 });
+    await page.waitForURL(/\/genie(?:$|[?#])/, { timeout: 45000 });
     summary.flow.onboardingSaved = true;
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
