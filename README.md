@@ -162,3 +162,13 @@ docker run --rm -p 3000:3000 --env-file .env.local twiggy-genie
 - Release pull requests promote `dev` into `main`.
 - Use merge commits; do not squash.
 - Keep commits scoped to one concern and run the quality gates before merging.
+
+## Release checkpoint â€” December 24, 2026
+
+- **Production URL:** https://twiggy-genie-lac.vercel.app
+- **Release base:** 80d6fc648c677a64701733021836e7038328c690; this release adds sticky story, loader and interaction polish on a dedicated feature branch.
+- **Visual scope:** sticky six-stage process narrative, richer step illustrations and progress, deliberate readiness-based brand preloader, reduced-motion fallback, shared button/nav/tap interactions, and responsive mobile chapter progress.
+- **Availability note:** restaurant and dish availability uses the current local opening-hours window. Closed or unparseable availability must fail closed. Acceptance uses D1444 before 23:00 IST and D1731 in its after-18:00 IST window; record the actual IST timestamp with the result.
+- **Evaluation:** preserve the measured **11/25** result. This visual release does not claim a new model benchmark.
+- **Acceptance boundary:** the mobile-cart-overlay issue was corrected in PR #12 and promoted in PR #13. The post-polish capture summary is the source of truth for Preview/confirmation/order lifecycle, reload restoration and mobile sheet acceptance. Anything not recorded as passed remains unverified.
+- **Protected scope:** MCP transport, evaluation-token route, policy engine, confirmation transaction, model defaults, route duration and evaluation scripts remain outside this UI-only release.

@@ -323,7 +323,7 @@ function ChatWorkspace({
                 <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">Tell Genie what sounds good. Your diet, allergens and budget travel with the request, and every order stays yours to approve.</p>
                 <div className="mt-7 flex flex-wrap gap-2">
                   {["Something spicy under ₹300", "Jain lunch, not too spicy", "A quick dinner for one"].map((value) => (
-                    <button key={value} onClick={() => void sendMessage({ text: value })} className="rounded-full border border-[var(--tw-line)] bg-white/85 px-4 py-3 text-xs font-semibold shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--tw-action)]">{value} <span aria-hidden>↗</span></button>
+                    <button key={value} onClick={() => void sendMessage({ text: value })} className="tw-suggestion-button min-h-11 rounded-full border border-[var(--tw-line)] bg-white/85 px-4 py-3 text-xs font-semibold shadow-sm hover:border-[var(--tw-action)]">{value} <span aria-hidden>↗</span></button>
                   ))}
                 </div>
                 <div className="mt-8 flex flex-wrap gap-2"><ConstraintChip tone="green">Rules stay active</ConstraintChip><ConstraintChip tone="amber">No silent substitutions</ConstraintChip><ConstraintChip>Nothing placed without your yes</ConstraintChip></div>

@@ -121,9 +121,9 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
                       <p className="mt-1 text-xs text-[var(--tw-muted)]">₹{item.unit_price} each</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <button aria-label={`Decrease ${item.name}`} onClick={() => void updateQuantity(item, item.quantity - 1)} className="grid h-7 w-7 place-items-center rounded-full bg-white text-sm">−</button>
+                      <button aria-label={`Decrease ${item.name}`} onClick={() => void updateQuantity(item, item.quantity - 1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">−</button>
                       <span className="w-4 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
-                      <button aria-label={`Increase ${item.name}`} onClick={() => void updateQuantity(item, item.quantity + 1)} className="grid h-7 w-7 place-items-center rounded-full bg-white text-sm">+</button>
+                      <button aria-label={`Increase ${item.name}`} onClick={() => void updateQuantity(item, item.quantity + 1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">+</button>
                     </div>
                   </motion.div>
                 ))}

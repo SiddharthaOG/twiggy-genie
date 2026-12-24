@@ -62,7 +62,7 @@ export function LanguageSelector() {
   }
 
   return (
-    <label className="inline-flex items-center gap-1.5 rounded-full border border-[var(--tw-line)] bg-white/85 px-2.5 py-1.5 text-[10px] font-semibold text-[var(--tw-cocoa)]">
+    <label className="tw-language-selector inline-flex items-center gap-1.5 rounded-full border border-[var(--tw-line)] bg-white/85 px-2.5 py-1.5 text-[10px] font-semibold text-[var(--tw-cocoa)]">
       <span aria-hidden="true">文</span>
       <span className="sr-only">Genie response language</span>
       <select
