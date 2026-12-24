@@ -29,6 +29,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   const [data, setData] = useState<CartView | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
   const reduceMotion = useReducedMotion();
 
   const refresh = useCallback(async () => {
@@ -82,16 +83,23 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   };
 
   const cart = data?.cart;
+  const itemCount = cart?.items.reduce((count, item) => count + item.quantity, 0) ?? 0;
   return (
-    <aside className="card flex h-full min-h-[410px] flex-col overflow-hidden">
+    <>
+      <button type="button" className="tw-mobile-cart-trigger xl:hidden" onClick={() => setMobileOpen(true)}>
+        <span className="text-left"><strong className="block text-sm">Your basket · {itemCount} items</strong><span className="text-[11px] text-white/65">₹{cart?.total ?? 0} total · Review order</span></span>
+        <span className="rounded-full bg-[var(--tw-saffron)] px-3 py-2 text-xs font-extrabold text-[var(--tw-espresso)]">Open ↑</span>
+      </button>
+      {mobileOpen && <button type="button" className="tw-mobile-cart-overlay xl:hidden" aria-label="Close basket" onClick={() => setMobileOpen(false)} />}
+      <aside className={`card flex h-full min-h-[410px] flex-col overflow-hidden ${mobileOpen ? "tw-mobile-cart-sheet" : "hidden xl:flex"}`}>
       <div className="flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
         <div>
           <p className="eyebrow text-[var(--tw-muted)]">Your order</p>
           <h2 className="display-font mt-1 text-[26px]">The basket</h2>
         </div>
-        <span className="rounded-full bg-[var(--tw-saffron)]/20 px-3 py-1 text-xs font-bold">{cart?.items.length ?? 0} items</span>
+        <div className="flex items-center gap-2"><span className="rounded-full bg-[var(--tw-saffron)]/20 px-3 py-1 text-xs font-bold">{itemCount} items</span><button type="button" onClick={() => setMobileOpen(false)} className="grid h-8 w-8 place-items-center rounded-full bg-[var(--tw-cream-2)] text-lg xl:hidden" aria-label="Close basket">×</button></div>
       </div>
-      <div className="flex-1 space-y-3 p-5">
+      <div className="cart-scroll-area flex-1 space-y-3 p-5">
         {loading ? <p role="status" className="text-sm text-[var(--tw-muted)]">Loading your basket…</p> :
           error ? <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700"><p>{error}</p><button className="mt-2 underline" onClick={() => void refresh()}>Retry</button></div> :
           !cart?.items.length ? (
@@ -132,8 +140,9 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
       <div className="border-t border-[var(--tw-line)] bg-white/65 p-5">
         <div className="mb-3 flex items-center justify-between text-sm"><span className="text-[var(--tw-muted)]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
         <div className="mb-4 flex items-center justify-between"><span className="text-sm text-[var(--tw-muted)]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
-        <Button className="w-full" tone="dark" disabled={loading || Boolean(error) || !cart?.items.length || !data?.is_orderable} onClick={onPreview}>Preview order <span aria-hidden>→</span></Button>
+        <Button className="w-full" tone="dark" disabled={loading || Boolean(error) || !cart?.items.length || !data?.is_orderable} onClick={() => { onPreview(); setMobileOpen(false); }}>Preview order <span aria-hidden>→</span></Button>
       </div>
     </aside>
+    </>
   );
 }

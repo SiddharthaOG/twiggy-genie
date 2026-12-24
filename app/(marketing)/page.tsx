@@ -43,7 +43,7 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
       : new Promise<void>((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
     void fontsReady.then(() => { if (active) setProgress((value) => Math.max(value, 62)); });
     const readiness = Promise.all([fontsReady, pageReady]);
-    const deadline = new Promise<void>((resolve) => window.setTimeout(resolve, 1700));
+    const deadline = new Promise<void>((resolve) => window.setTimeout(resolve, 1450));
 
     void Promise.race([readiness, deadline]).then(() => {
       if (!active) return;
@@ -52,7 +52,7 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
         if (!active) return;
         setVisible(false);
         window.sessionStorage.setItem("twiggy:home-intro-seen", "1");
-      }, 650);
+      }, 300);
     });
 
     return () => {
@@ -68,8 +68,8 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
         <motion.div
           className="fixed inset-0 z-[100] grid place-items-center overflow-hidden bg-[var(--tw-espresso)] text-[var(--tw-paper)]"
           initial={{ clipPath: "circle(150% at 50% 50%)" }}
-          exit={{ clipPath: "circle(0% at 50% 50%)" }}
-          transition={{ duration: .72, ease: [0.76, 0, 0.24, 1] }}
+          exit={{ clipPath: "inset(0 0 100% 0)" }}
+          transition={{ duration: .42, ease: [0.76, 0, 0.24, 1] }}
           aria-label="Preparing your Genie"
           role="status"
         >
@@ -104,6 +104,20 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
 }
 
 export default function HomePage() {
+  const [activeStep, setActiveStep] = useState(0);
+
+  useEffect(() => {
+    const chapters = Array.from(document.querySelectorAll<HTMLElement>("[data-process-step]"));
+    if (!chapters.length) return;
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!visible) return;
+      const index = Number((visible.target as HTMLElement).dataset.processStep);
+      if (Number.isFinite(index)) setActiveStep(index);
+    }, { rootMargin: "-26% 0px -54% 0px", threshold: [0, .15, .35, .6] });
+    chapters.forEach((chapter) => observer.observe(chapter));
+    return () => observer.disconnect();
+  }, []);
   const reduceMotion = useReducedMotion();
   return (
     <main className="relative min-h-screen overflow-hidden bg-[var(--tw-cream)]">
@@ -185,15 +199,35 @@ export default function HomePage() {
         <div className="absolute -right-40 top-36 h-[28rem] w-[28rem] rounded-full border border-[var(--tw-line)] opacity-45" />
         <div className="relative mx-auto max-w-[1280px]">
           <Reveal><p className="eyebrow text-[var(--tw-action)]">From craving to doorstep</p><h2 className="display-font mt-5 max-w-3xl text-5xl leading-[.98] sm:text-7xl">A careful process. One clear decision at a time.</h2><p className="mt-6 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">Like a good kitchen, each stage has a purpose. The steps stay visible, and the final decision always belongs to you.</p></Reveal>
-          <div className="mt-16 grid gap-x-12 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
-            {steps.map(([n,title,body],index)=>(
-              <Reveal key={n} delay={(index%3)*.06}>
-                <article className="group min-h-[220px] border-t border-[var(--tw-line)] pt-5 transition-colors hover:border-[var(--tw-action)]">
-                  <div className="flex items-center justify-between"><span className="text-[10px] font-black tracking-[.18em] text-[var(--tw-action)]">{n} / 06</span><span className="text-xl text-[var(--tw-muted)] transition-transform group-hover:translate-x-1">↗</span></div>
-                  <h3 className="display-font mt-8 text-3xl">{title}</h3><p className="mt-3 max-w-sm text-sm leading-7 text-[var(--tw-muted)]">{body}</p>
+          <div className="mt-16 grid gap-8 lg:grid-cols-[.88fr_1.12fr] lg:items-start">
+            <div className="tw-process-stage">
+              <div className="relative z-10">
+                <p className="eyebrow text-[var(--tw-action)]">The table, in six deliberate steps</p>
+                <div className="tw-ambient-plate mx-auto my-8 grid h-48 w-48 place-items-center bg-[var(--tw-paper)] text-4xl text-[var(--tw-action)]">✳</div>
+                <AnimatePresence mode="wait">
+                  <motion.div key={activeStep} initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: -12 }} transition={{ duration: reduceMotion ? 0 : .34 }}>
+                    <p className="text-[10px] font-black tracking-[.2em] text-[var(--tw-action)]">{steps[activeStep][0]} / 06</p>
+                    <h3 className="display-font mt-3 text-5xl leading-none">{steps[activeStep][1]}</h3>
+                    <p className="mt-4 max-w-md text-sm leading-7 text-[var(--tw-muted)]">{steps[activeStep][2]}</p>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+              <div className="relative z-10 flex items-center gap-2">
+                {steps.map((step, index) => <span key={step[0]} className={index === activeStep ? "h-1.5 flex-1 rounded-full bg-[var(--tw-action)]" : "h-1.5 flex-1 rounded-full bg-[var(--tw-line)]"} />)}
+              </div>
+            </div>
+            <div className="tw-process-chapters">
+              {steps.map(([n, title, body], index) => (
+                <article key={n} data-process-step={index} data-active={activeStep === index} className="tw-process-step">
+                  <div className="flex items-center justify-between gap-4">
+                    <p className="eyebrow text-[var(--tw-action)]">Chapter {n}</p>
+                    <span className="text-xs font-semibold text-[var(--tw-muted)]">{String(index + 1).padStart(2, "0")} / 06</span>
+                  </div>
+                  <h3 className="display-font mt-5">{title}</h3>
+                  <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">{body}</p>
                 </article>
-              </Reveal>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </section>
