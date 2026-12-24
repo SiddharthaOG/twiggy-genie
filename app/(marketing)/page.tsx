@@ -16,6 +16,16 @@ const steps = [
   ["06", "Track", "Follow the order, refresh its status or cancel while the delivery state still allows it."]
 ];
 
+const stepDetails = [
+  "Start with a craving, a city or a mood. Genie makes the search feel human.",
+  "Compare dishes with ingredients, allergens, spice and price in view.",
+  "Keep one clear basket. Server-side checks travel with every item.",
+  "Inspect the exact restaurant, items, fees and delivery estimate.",
+  "Approve the order yourself. High-value orders ask you again.",
+  "Follow the live order state and cancel while the rules still allow it."
+];
+const stepSymbols = ["âŒ•", "â‰‹", "â–¤", "âœ“", "âœ³", "â†—"];
+
 const proof = [
   ["Food rules", "Diet and allergen checks run on the server—not only in the assistant's wording."],
   ["Price boundaries", "An explicit order budget is carried into the confirmation snapshot and checked before placement."],
@@ -30,35 +40,53 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
   useEffect(() => {
     if (reduced || window.sessionStorage.getItem("twiggy:home-intro-seen") === "1") return;
     let active = true;
+    let startFrame = 0;
+    let paintFrame = 0;
     let finishTimer: number | undefined;
-    const startFrame = window.requestAnimationFrame(() => {
+    let watchdog: number | undefined;
+    let minHold: number | undefined;
+
+    startFrame = window.requestAnimationFrame(() => {
       if (!active) return;
       setVisible(true);
-      setProgress(18);
+      setProgress(12);
     });
 
-    const fontsReady = document.fonts?.ready ?? Promise.resolve();
+    const fontReady = (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (active) setProgress((value) => Math.max(value, 42));
+    });
+    const paintReady = new Promise<void>((resolve) => {
+      paintFrame = window.requestAnimationFrame(() => {
+        paintFrame = window.requestAnimationFrame(() => resolve());
+      });
+    }).then(() => {
+      if (active) setProgress((value) => Math.max(value, 76));
+    });
     const pageReady = document.readyState === "complete"
       ? Promise.resolve()
       : new Promise<void>((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
-    void fontsReady.then(() => { if (active) setProgress((value) => Math.max(value, 62)); });
-    const readiness = Promise.all([fontsReady, pageReady]);
-    const deadline = new Promise<void>((resolve) => window.setTimeout(resolve, 1450));
 
-    void Promise.race([readiness, deadline]).then(() => {
+    const minimumHold = new Promise<void>((resolve) => { minHold = window.setTimeout(resolve, 1850); });
+    const readiness = Promise.all([fontReady, paintReady, pageReady, minimumHold]);
+    const hardStop = new Promise<void>((resolve) => { watchdog = window.setTimeout(resolve, 2100); });
+
+    void Promise.race([readiness, hardStop]).then(() => {
       if (!active) return;
       setProgress(100);
       finishTimer = window.setTimeout(() => {
         if (!active) return;
-        setVisible(false);
         window.sessionStorage.setItem("twiggy:home-intro-seen", "1");
-      }, 300);
+        setVisible(false);
+      }, 90);
     });
 
     return () => {
       active = false;
       window.cancelAnimationFrame(startFrame);
+      window.cancelAnimationFrame(paintFrame);
       if (finishTimer !== undefined) window.clearTimeout(finishTimer);
+      if (watchdog !== undefined) window.clearTimeout(watchdog);
+      if (minHold !== undefined) window.clearTimeout(minHold);
     };
   }, [reduced]);
 
@@ -66,29 +94,48 @@ function FirstVisitReveal({ reduced }: { reduced: boolean }) {
     <AnimatePresence>
       {visible && (
         <motion.div
-          className="fixed inset-0 z-[100] grid place-items-center overflow-hidden bg-[var(--tw-espresso)] text-[var(--tw-paper)]"
-          initial={{ clipPath: "circle(150% at 50% 50%)" }}
-          exit={{ clipPath: "inset(0 0 100% 0)" }}
-          transition={{ duration: .42, ease: [0.76, 0, 0.24, 1] }}
+          data-testid="home-preloader"
+          className="tw-preloader fixed inset-0 z-[100] grid place-items-center text-[var(--tw-espresso)]"
+          initial={{ opacity: 0, clipPath: "inset(0 0 0 0)" }}
+          animate={{ opacity: 1, clipPath: "inset(0 0 0 0)" }}
+          exit={{ clipPath: "inset(0 0 100% 0)", opacity: 1 }}
+          transition={{ opacity: { duration: .16 }, clipPath: { duration: reduced ? .18 : .62, ease: [0.76, 0, 0.24, 1] } }}
           aria-label="Preparing your Genie"
           role="status"
         >
-          <div className="relative z-10 text-center">
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[var(--tw-saffron)] text-3xl text-[var(--tw-espresso)]">✳</span>
-            <p className="display-font mt-5 text-4xl">A better table begins with care.</p>
-            <p className="mt-2 text-[10px] uppercase tracking-[.24em] text-white/55">Preparing your experience</p>
-            <div className="mx-auto mt-7 h-px w-52 overflow-hidden bg-white/20">
-              <motion.div className="h-full origin-left bg-[var(--tw-saffron)]" animate={{ scaleX: progress / 100 }} transition={{ duration: .35 }} />
+          <div className="tw-preloader-grain" aria-hidden="true" />
+          <div className="relative z-10 flex flex-col items-center text-center">
+            <motion.div className="tw-loader-brand"
+              initial={{ opacity: 0, y: 12, scale: .86 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: .38, ease: [0.22, 1, 0.36, 1] }}>
+              <Brand />
+            </motion.div>
+            <div className="tw-loader-orbit mt-7" aria-hidden="true">
+              <svg viewBox="0 0 240 240" role="presentation">
+                <motion.circle cx="120" cy="120" r="104" fill="none"
+                  stroke="var(--tw-action)" strokeWidth="1.1" strokeDasharray="3 7" pathLength={1}
+                  initial={{ pathLength: 0, opacity: .2 }}
+                  animate={{ pathLength: 1, opacity: .72 }}
+                  transition={{ duration: .52, delay: .18, ease: "easeInOut" }} />
+                <circle cx="120" cy="120" r="88" fill="none" stroke="var(--tw-line)" strokeWidth="1" />
+                <circle cx="120" cy="120" r="4" fill="var(--tw-saffron)" />
+              </svg>
+              <span className="tw-loader-seal display-font">t</span>
             </div>
+            <p className="display-font mt-5 text-3xl sm:text-4xl">A better table begins with care.</p>
+            <p className="mt-2 text-[10px] font-bold uppercase tracking-[.24em] text-[var(--tw-muted)]">Preparing the details that matter</p>
+            <div className="tw-loader-progress mt-7">
+              <motion.span className="block h-full origin-left rounded-full bg-[var(--tw-action)]"
+                animate={{ scaleX: progress / 100 }} transition={{ duration: .34, ease: [0.22, 1, 0.36, 1] }} />
+            </div>
+            <p className="mt-2 text-[10px] tabular-nums text-[var(--tw-muted)]">{progress}% ready</p>
           </div>
-          <div className="tw-ambient-plate absolute -right-36 -top-40 h-[34rem] w-[34rem] opacity-25" />
-          <div className="tw-ambient-plate absolute -bottom-48 -left-40 h-[38rem] w-[38rem] opacity-15" />
         </motion.div>
       )}
     </AnimatePresence>
   );
 }
-
 function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
   const reduced = useReducedMotion();
   return (
@@ -114,13 +161,13 @@ export default function HomePage() {
       if (!visible) return;
       const index = Number((visible.target as HTMLElement).dataset.processStep);
       if (Number.isFinite(index)) setActiveStep(index);
-    }, { rootMargin: "-26% 0px -54% 0px", threshold: [0, .15, .35, .6] });
+    }, { rootMargin: "-38% 0px -48% 0px", threshold: [0, .12, .25, .4] });
     chapters.forEach((chapter) => observer.observe(chapter));
     return () => observer.disconnect();
   }, []);
   const reduceMotion = useReducedMotion();
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[var(--tw-cream)]">
+    <main className="relative min-h-screen overflow-x-clip bg-[var(--tw-cream)]">
       <FirstVisitReveal reduced={Boolean(reduceMotion)} />
       <header className="relative z-20 flex items-center justify-between px-5 py-5 sm:px-10 lg:px-16">
         <Brand />
@@ -194,44 +241,69 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="process" className="relative overflow-hidden px-5 py-24 sm:px-10 lg:px-16">
-        <div className="absolute -right-52 top-24 h-[34rem] w-[34rem] rounded-full border border-[var(--tw-line)] opacity-60" />
-        <div className="absolute -right-40 top-36 h-[28rem] w-[28rem] rounded-full border border-[var(--tw-line)] opacity-45" />
+      <section id="process" className="relative overflow-x-clip px-5 py-24 sm:px-10 lg:px-16">
+        <div className="pointer-events-none absolute -right-52 top-24 h-[34rem] w-[34rem] rounded-full border border-[var(--tw-line)] opacity-60" />
+        <div className="pointer-events-none absolute -right-40 top-36 h-[28rem] w-[28rem] rounded-full border border-[var(--tw-line)] opacity-45" />
         <div className="relative mx-auto max-w-[1280px]">
           <Reveal><p className="eyebrow text-[var(--tw-action)]">From craving to doorstep</p><h2 className="display-font mt-5 max-w-3xl text-5xl leading-[.98] sm:text-7xl">A careful process. One clear decision at a time.</h2><p className="mt-6 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">Like a good kitchen, each stage has a purpose. The steps stay visible, and the final decision always belongs to you.</p></Reveal>
-          <div className="mt-16 grid gap-8 lg:grid-cols-[.88fr_1.12fr] lg:items-start">
-            <div className="tw-process-stage">
-              <div className="relative z-10">
-                <p className="eyebrow text-[var(--tw-action)]">The table, in six deliberate steps</p>
-                <div className="tw-ambient-plate mx-auto my-8 grid h-48 w-48 place-items-center bg-[var(--tw-paper)] text-4xl text-[var(--tw-action)]">✳</div>
-                <AnimatePresence mode="wait">
-                  <motion.div key={activeStep} initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? undefined : { opacity: 0, y: -12 }} transition={{ duration: reduceMotion ? 0 : .34 }}>
-                    <p className="text-[10px] font-black tracking-[.2em] text-[var(--tw-action)]">{steps[activeStep][0]} / 06</p>
-                    <h3 className="display-font mt-3 text-5xl leading-none">{steps[activeStep][1]}</h3>
-                    <p className="mt-4 max-w-md text-sm leading-7 text-[var(--tw-muted)]">{steps[activeStep][2]}</p>
+
+          <div className="tw-process-layout mt-14">
+            <div className="tw-process-stage-column">
+              <div className="tw-process-stage" data-testid="process-stage">
+                <div className="tw-process-stage-top">
+                  <p className="eyebrow text-[var(--tw-action)]">The table, in six deliberate steps</p>
+                  <span className="tw-stage-seal" aria-hidden="true">âœ³</span>
+                </div>
+                <div className="tw-process-art" data-step={activeStep} aria-hidden="true">
+                  <span className="tw-art-orbit tw-art-orbit--one" /><span className="tw-art-orbit tw-art-orbit--two" /><span className="tw-art-orbit tw-art-orbit--three" />
+                  <span className="tw-art-satellite tw-art-satellite--one" /><span className="tw-art-satellite tw-art-satellite--two" />
+                  <div className="tw-art-plate"><span className="tw-art-plate-rim" /><span className="tw-art-plate-inner" /><span className="tw-art-icon">{stepSymbols[activeStep]}</span></div>
+                  <span className="tw-art-tag tw-art-tag--one">TASTE</span><span className="tw-art-tag tw-art-tag--two">YOUR RULES</span>
+                  <span className="tw-art-note">âœ³ made with care</span>
+                </div>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div key={activeStep} className="tw-process-stage-copy"
+                    initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduceMotion ? undefined : { opacity: 0, y: -8 }}
+                    transition={{ duration: reduceMotion ? 0 : .28, ease: [0.22, 1, 0.36, 1] }}>
+                    <div className="flex items-center justify-between">
+                      <p className="eyebrow text-[var(--tw-action)]">Chapter {steps[activeStep][0]}</p>
+                      <span className="display-font text-2xl tabular-nums">{steps[activeStep][0]} <span className="text-base text-[var(--tw-muted)]">/ 06</span></span>
+                    </div>
+                    <h3 className="display-font mt-2 text-5xl leading-none">{steps[activeStep][1]}</h3>
+                    <p className="mt-3 max-w-md text-sm leading-6 text-[var(--tw-cocoa)]">{stepDetails[activeStep]}</p>
                   </motion.div>
                 </AnimatePresence>
-              </div>
-              <div className="relative z-10 flex items-center gap-2">
-                {steps.map((step, index) => <span key={step[0]} className={index === activeStep ? "h-1.5 flex-1 rounded-full bg-[var(--tw-action)]" : "h-1.5 flex-1 rounded-full bg-[var(--tw-line)]"} />)}
+                <div className="tw-process-progress" role="group" aria-label="Six-step journey progress">
+                  {steps.map((step, index) => <span key={step[0]} data-progress-step={index} data-active={index === activeStep} className="tw-process-progress-segment" aria-label={step[1]} />)}
+                </div>
+                <p className="tw-stage-footer"><span>DISCOVER WITH INTENTION</span><span>ORDER WITH CONFIDENCE</span></p>
               </div>
             </div>
-            <div className="tw-process-chapters">
-              {steps.map(([n, title, body], index) => (
-                <article key={n} data-process-step={index} data-active={activeStep === index} className="tw-process-step">
-                  <div className="flex items-center justify-between gap-4">
-                    <p className="eyebrow text-[var(--tw-action)]">Chapter {n}</p>
-                    <span className="text-xs font-semibold text-[var(--tw-muted)]">{String(index + 1).padStart(2, "0")} / 06</span>
-                  </div>
-                  <h3 className="display-font mt-5">{title}</h3>
-                  <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">{body}</p>
-                </article>
-              ))}
+            <div className="tw-process-chapters-column">
+              <div className="tw-process-mobile-progress" aria-live="polite">
+                <div className="tw-process-mobile-meta"><span>{steps[activeStep][0]} / 06</span><strong>{steps[activeStep][1]}</strong></div>
+                <div className="tw-process-progress">
+                  {steps.map((step, index) => <span key={step[0]} data-progress-step={index} data-active={index === activeStep} className="tw-process-progress-segment" />)}
+                </div>
+              </div>
+              <div className="tw-process-chapters">
+                {steps.map(([n, title, body], index) => (
+                  <article key={n} data-process-step={index} data-active={activeStep === index} className="tw-process-step" aria-label={'Chapter ' + n + ': ' + title}>
+                    <div className="flex items-center justify-between gap-4">
+                      <p className="eyebrow text-[var(--tw-action)]">Chapter {n}</p>
+                      <span className="text-xs font-semibold tabular-nums">{n} / 06</span>
+                    </div>
+                    <h3 className="display-font mt-5">{title}</h3>
+                    <p className="mt-4 max-w-xl text-sm leading-7">{body}</p>
+                  </article>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </section>
-
       <section id="quality" className="bg-[var(--tw-espresso)] px-5 py-24 text-[var(--tw-paper)] sm:px-10 lg:px-16">
         <div className="mx-auto grid max-w-[1280px] gap-12 lg:grid-cols-[.85fr_1.15fr]">
           <Reveal><p className="eyebrow text-[var(--tw-saffron)]">What we take seriously</p><h2 className="display-font mt-5 text-5xl leading-[.98] sm:text-7xl">Your rules are not just words in a prompt.</h2><p className="mt-6 max-w-md text-sm leading-7 text-white/60">The assistant helps you explore. The server is responsible for enforcing the boundaries before a dish enters the cart or an order is placed.</p></Reveal>

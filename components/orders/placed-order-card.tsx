@@ -86,9 +86,9 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
       </div>
 
       {data.timeline.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-[var(--tw-muted)]">
+        <div className="tw-order-timeline mt-3 flex flex-wrap gap-x-2 gap-y-2 text-[10px]">
           {data.timeline.map((step) => (
-            <span key={step.status}>{step.status.replaceAll("_", " ")}</span>
+            <span key={step.status} className="tw-order-timeline-step"><span aria-hidden="true">â—</span>{step.status.replaceAll("_", " ")}</span>
           ))}
         </div>
       )}

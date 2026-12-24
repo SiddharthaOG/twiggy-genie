@@ -26,9 +26,11 @@ export function Button({ children, tone = "dark", className = "", disabled, ...p
   const reduceMotion = useReducedMotion();
   return (
     <motion.button
+      whileHover={reduceMotion || disabled ? undefined : { y: -2, boxShadow: "0 11px 25px rgba(151,73,31,.18)" }}
       whileTap={reduceMotion || disabled ? undefined : { scale: .98 }}
+      transition={{ type: "spring", stiffness: 520, damping: 34 }}
       disabled={disabled}
-      className={"inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 " + styles[tone] + " " + className}
+      className={"tw-button inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 " + styles[tone] + " " + className}
       {...props}
     >
       {children}
