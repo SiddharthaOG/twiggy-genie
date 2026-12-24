@@ -429,3 +429,16 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   .tw-empty-plate, .tw-empty-plate::after { animation: none !important; }
   .tw-process-step { transition: none !important; }
 }
+
+
+/* Keep the mobile basket affordance out of desktop hit-testing.
+   Reserve space below the composer on compact/tablet layouts so the
+   fixed basket bar never covers the message controls. */
+@media (min-width: 1280px) {
+  .tw-mobile-cart-trigger { display: none !important; }
+}
+@media (max-width: 1279px) {
+  .tw-chat-composer {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+}
