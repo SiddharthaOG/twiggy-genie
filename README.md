@@ -173,16 +173,19 @@ docker run --rm -p 3000:3000 --env-file .env.local twiggy-genie
 - **Acceptance boundary:** the mobile-cart-overlay issue was corrected in PR #12 and promoted in PR #13. The post-polish capture summary is the source of truth for Preview/confirmation/order lifecycle, reload restoration and mobile sheet acceptance. Anything not recorded as passed remains unverified.
 - **Protected scope:** MCP transport, evaluation-token route, policy engine, confirmation transaction, model defaults, route duration and evaluation scripts remain outside this UI-only release.
 
-## Production acceptance checkpoint - 24 December 2026
+## Final production acceptance checkpoint - 24 December 2026
 
 - **Production URL:** https://twiggy-genie-lac.vercel.app
-- **Production app baseline before final acceptance polish:** main `2588d7bc754fd2f1c17e0d54d3c9536b7b75f7b2`; Vercel deployment `dpl_EgriCWq4Xz2Puib759UYhN4Mhakn` (READY, sin1).
-- **UI scope:** sticky six-stage dining narrative, chapter-synced progress, readiness-led preloader (2,860 ms in the 24 Dec production capture), reduced-motion behavior, shared button/navigation/touch interactions, and responsive mobile cart sheet.
-- **Confirmation:** browser posts the active conversation ID to `/api/chat/confirm`; the authenticated route reads the server-owned pending confirmation ID from the conversation and invokes `place_order`. Browser never supplies or mints that ID.
-- **Capture-harness root cause:** the first confirmation timeout was caused by the capture helper navigating back to `/genie` after taking the preview screenshot. That navigation cleared the in-memory preview before Confirm. The app confirmation route was not reached in that failed run. The corrected helper captures the current page without navigation.
-- **Production order evidence:** order `3a81b740-2039-4901-a122-0f942884d7a2`, Biryani Hub 70 / D1731 Sprouts Chaat (Special), ₹270. Confirm returned HTTP 200 / `placed`; Track request completed; Cancel returned HTTP 200. Neon recorded confirmation `used_at` at `2026-12-24T13:31:00.361Z` and order `cancelled_at` at `2026-12-24T13:31:07.008Z`. Synthetic QA account was subsequently removed.
-- **Verified separately:** desktop signup, onboarding, D1731 add without reload, Preview, placement, Track request and cancellation; six chapter active states 01–06; English/Hinglish language switch; profile language `en` and allergen exclusion `peanuts`.
-- **Still requiring the final `after-4` capture:** Cancel disabled state, reload restoration, desktop `/orders` and order detail, mobile composer/cart sheet/Preview and mobile order history. The prior run stopped because a case-insensitive `CANCELLED` text locator matched both the badge and timeline; the final harness now uses exact `data-testid="order-status"` selectors.
-- **Availability:** opening hours are evaluated server-side and fail closed. D1444 is the before-23:00 IST dish; D1731 is available in its 18:00–02:00 IST window. The capture records actual IST time and server response.
+- **Production application release SHA:** `14f1ebc276c18557f3b60a5eda8990e409f799b3` on `main`.
+- **Application deployment:** `dpl_2nhswxonnmni4QVzSYWfmPMLPa6N` — READY in `sin1`.
+- **Capture artifacts:** `reports/design_iteration/2026-12-24/after-4/` on the acceptance PC. The combined Playwright run completed with no fatal script error.
+- **Order lifecycle verified:** Order `c11887df-1295-44fc-9864-82393e5c013b`, Biryani Hub 70, D1731 Sprouts Chaat (Special), ₹270. Confirmation returned HTTP 200 / `placed`; order API and Track requests returned HTTP 200; Cancel returned HTTP 200 and the button became disabled. After reload, the chat history and cancelled order card returned. Desktop `/orders`, order detail and their mobile counterparts listed the cancelled order.
+- **Neon evidence:** confirmation `used_at` and order `placed_at` both `2026-12-24T13:52:31.799Z`; order `cancelled_at` `2026-12-24T13:52:33.922Z`. Profile language was `en`; allergens contained `peanuts`. Synthetic account was deleted after evidence capture.
+- **Mobile evidence:** composer visible and enabled; mini-cart and bottom sheet opened; Preview rendered; hit-test target was the Confirm button and the mobile-cart overlay was absent. The separate composer hit-test was inconclusive because the sampled point was outside the viewport; visibility and enabled state passed. No horizontal overflow at 390×844.
+- **Language:** Hinglish reply observed; English reply after switching back passed the capture's Hinglish-token heuristic; selector persisted as `en`.
+- **Sticky story:** all six active chapter indexes matched 01→06. Stage positions were `305, 112, 112, 112, 112, 42px`. The 96px padding on the outer grid did **not** extend the grid row's sticky containing block; Chapter 06 still exits at 42px. Do not describe the end-padding polish as passed.
+- **Loader:** 2,642 ms in the final production capture.
+- **Browser diagnostics:** zero console errors, page errors, request failures or HTTP 5xx responses.
+- **Repository hygiene and secret scan:** repository public; `.env.local` ignored; worktree clean after capture. Requested high-confidence patterns (`sk-`, `gsk_`, `AIza`, authenticated `postgres://` / `postgresql://` URIs) had no matches across 83 fetched commits dated 21–24 Dec 2026; documented `.env.example` placeholders excluded. Dec 26 is future-dated relative to this checkpoint, so it is not part of the available history window.
 - **Evaluation:** retain the measured **11/25** result. No benchmark improvement is claimed.
 - **Protected scope:** `/mcp`, `/api/eval/token`, policy engine, confirmation transaction, model defaults, `maxDuration=90`, and evaluation scripts remain untouched.
