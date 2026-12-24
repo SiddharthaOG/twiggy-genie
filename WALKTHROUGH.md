@@ -1,0 +1,34 @@
+# Twiggy Genie â€” Product and Engineering Walkthrough
+
+## The product in one sentence
+Twiggy Genie is a policy-aware food-ordering concierge exposed through a web chat and eight typed MCP tools. It lets a person explore dishes conversationally while diet/allergen rules, budget boundaries and explicit order consent remain enforced by the server.
+
+## Ask versus act
+The assistant can discover restaurants, read menus and build a cart. Cart changes are not the same as placing an order. The user first asks for a preview; the application creates a server-side confirmation snapshot bound to the current cart and its hash. The confirmation is short-lived and single-use. The user must explicitly approve it, and high-value orders can require a second acknowledgement. The server rechecks the snapshot and policy at confirmation time. The model cannot silently treat a cart mutation as order placement.
+
+## Confirmation IDs and order placement
+The preview endpoint creates the confirmation record on the server. Its identifier represents a specific snapshot: user, cart, restaurant, items, prices, totals, required acknowledgements and expiry. The confirmation endpoint verifies pending state, expiry, ownership and cart hash, then consumes the confirmation inside the order-creation transaction. A reused or stale confirmation must not place another order. The database used_at field is durable evidence that the confirmation was consumed; an order cancelled_at field is the durable cancellation timestamp.
+
+## Cart synchronization: failure and correction
+An earlier UI failure showed that a successful add-to-cart could persist in Neon while the visible basket stayed empty. The client invalidated too early for streaming tool output. Cart synchronization now waits for a dynamic cart tool part to reach output-available, deduplicates completion by toolCallId, and dispatches the cart update so the panel refreshes without a page reload. The server cart remains the source of truth.
+
+## Chat and order restoration
+The active conversation ID is retained in local storage and the c URL query parameter. When Genie mounts, it attempts to restore that session and its persisted messages; a stale session is replaced by a fresh one. The page separately reads the authenticated order list and restores a recent order card. Tracking refreshes the order snapshot from the server; cancellation sends the authenticated DELETE request and then reloads the same snapshot. Order history and order details use server-backed records.
+
+## Language preference
+Language supports en, hinglish, hi and auto. The selector reads a local preference for immediate display, then reconciles it with the authenticated profile. Changes are persisted to the profile and mirrored to localStorage under twiggy:language. Auto follows the latest user message.
+
+## Search, normalized inputs and constraints
+Restaurant and dish search uses normalized dataset fields and city/diet/allergen values. Allergen synonyms are normalized before matching; peanut/groundnut forms map to the canonical peanut allergen. The assistant summary is not the enforcement boundary: the server derives effective constraints and checks the dish before it is allowed into the cart and again before order placement. Keep the exact dish ID in acceptance prompts so the test is deterministic.
+
+## Time-of-day availability and fail-closed behavior
+Opening hours are evaluated against the current local-time window, not an assumed constant open/closed status. If a restaurant is closed, the requested dish is unavailable; if opening-hours data is missing or cannot be interpreted safely, the system must refuse rather than infer availability. A fixed EVAL_NOW test clock is for local evaluation only; production ignores the override. Acceptance records the exact IST time, dish ID and outcome (D1444 before 23:00 IST; D1731 in its after-18:00 IST window).
+
+## Evaluation honesty
+The current documented evaluation result is 11/25. It is a measured baseline, not a claim of production perfection. One failed acceptance exposed a UI/cart synchronization gap: the add operation persisted in the database but did not update the visible basket. The correction moved invalidation to completed tool output and added tool-call deduplication and regression coverage. Browser acceptance must be reported separately from the model-intent evaluation.
+
+## Release and safety boundaries
+- main is production; dev is integration. Use feature branches and PRs, merge commits only.
+- Keep MCP, eval-token, policy and confirmation transaction code protected during visual work.
+- Do not claim authenticated order acceptance until browser state and server-side order records agree.
+- Keep .env.local, provider keys, database URLs, bearer tokens and other secrets out of Git.
