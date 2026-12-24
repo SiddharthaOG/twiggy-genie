@@ -68,7 +68,7 @@ export function OrderDetail({ id }: { id: string }) {
     <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
       <section className="card p-6">
         <p className="eyebrow text-[var(--tw-action)]">Live order status</p>
-        <h2 className="display-font mt-2 text-4xl">{data.status.replaceAll("_", " ")}</h2>
+        <h2 data-testid="order-status" className="display-font mt-2 text-4xl">{data.status.replaceAll("_", " ")}</h2>
         <p className="mt-2 text-sm text-[var(--tw-muted)]">
           {data.restaurant?.name ?? "Twiggy restaurant"} · {data.eta_minutes === null ? "ETA unavailable" : data.eta_minutes + " min estimate"}
         </p>

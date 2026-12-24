@@ -38,3 +38,21 @@ The current documented evaluation result is 11/25. It is a measured baseline, no
 The preview's Confirm button calls `requestOrderConfirmation(conversationId, confirmHighValue)`, which posts to the authenticated `/api/chat/confirm` route. The browser does not send a confirmation ID. The route authenticates the session, loads the user's conversation, verifies that a pending confirmation exists and that the state is not idle, then reads the server-owned `pendingConfirmationId`. The server MCP client invokes `place_order` with that ID and the high-value acknowledgement flag. The order tool/transaction continues to enforce ownership, cart hash, expiry, policy and single-use rules.
 
 The Playwright capture helper must take screenshots from the current page state without navigating after a preview is displayed. Reloading `/genie` clears the in-memory preview card and is not a valid way to capture that intermediate state. The acceptance script records the guarded confirmation endpoint's response and waits for a database-backed order snapshot before testing Track and Cancel.
+
+
+## Production acceptance evidence - 24 December 2026
+
+The production confirmation timeout was not an application-handler failure. The original Playwright capture helper always navigated to the requested route when taking a screenshot. After Preview appeared, the script captured `/genie` by navigating to `/genie` again, which discarded the transient React preview state before the Confirm click. The fixed helper supports a current-page screenshot mode and never navigates during the preview-to-confirm sequence.
+
+A production acceptance order was created and cancelled on 24 December 2026:
+- Order ID: `3a81b740-2039-4901-a122-0f942884d7a2`
+- Restaurant: Biryani Hub 70
+- Dish: D1731 Sprouts Chaat (Special), quantity 1
+- Total: ₹270
+- Confirmation response: HTTP 200, `placed`
+- Track request: completed
+- Cancel response: HTTP 200
+- Neon evidence: confirmation `used_at` = `2026-12-24T13:31:00.361Z`; order `cancelled_at` = `2026-12-24T13:31:07.008Z`
+- The synthetic acceptance user was deleted after evidence collection.
+
+This is browser and database acceptance evidence, not an improvement to the model-intent evaluation. The documented evaluation remains **11/25**. The final acceptance report separately records reload, history/detail and mobile results; never infer these from the successful order transaction alone.
