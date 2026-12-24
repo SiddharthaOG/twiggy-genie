@@ -445,6 +445,10 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 
 /* Story polish: keep ancestors from creating a sticky scroll container. */
 .tw-process-layout { display:grid; grid-template-columns:minmax(340px,.88fr) minmax(0,1.12fr); align-items:start; gap:clamp(32px,5vw,76px); }
+@media (min-width:901px) {
+  /* Extend the sticky containing block so the stage remains pinned through chapter six. */
+  .tw-process-layout { padding-bottom:96px; }
+}
 .tw-process-stage-column { position:sticky; top:112px; align-self:start; height:fit-content; z-index:5; }
 .tw-process-stage {
   position:relative; top:auto; display:flex; min-height:min(650px,calc(100svh - 136px)); max-height:calc(100svh - 120px);

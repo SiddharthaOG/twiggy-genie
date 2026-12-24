@@ -175,13 +175,14 @@ docker run --rm -p 3000:3000 --env-file .env.local twiggy-genie
 
 ## Production acceptance checkpoint - 24 December 2026
 
-- Production URL: https://twiggy-genie-lac.vercel.app
-- Pre-fix main SHA: `cd43d69c4caeeb56a0c84594a0640db716cec71c`
-- Pre-fix deployment: `dpl_23yDidyGnmd9SnAghDAE2v41brzS` (READY, sin1). The final merge SHA and deployment for the confirmation/capture correction are reported with its release.
-- UI changes in the prior release: sticky six-step dining narrative, chapter illustrations/progress, readiness-led cream-paper preloader, reduced-motion behavior, shared button/nav/touch interactions, and mobile cart sheet.
-- Confirmation route: the browser posts only the active conversation ID to `/api/chat/confirm`; the authenticated route resolves the pending confirmation ID from the owned conversation and invokes `place_order` with that server-owned ID.
-- Known capture-harness issue: the previous screenshot helper navigated to `/genie` after rendering the in-memory preview and before clicking Confirm. That discarded the client preview state. The corrected helper captures the current page without navigation; the correction does not weaken the server confirmation or policy gate.
-- Availability: opening hours are evaluated server-side using current local time and fail closed. D1444 is tested before 23:00 IST; D1731 uses its restaurant's 18:00-02:00 IST window. Record the timestamp and server outcome.
-- Evaluation remains the measured **11/25**. This frontend/acceptance correction does not change the model evaluation.
-- Authenticated placement, tracking, cancellation, reload restoration, mobile preview, and Neon evidence are not claimed until recorded in the post-release `capture-summary.json` and matching database rows under `reports/design_iteration/2026-12-24/after-3/`.
-- MCP transport, eval-token route, policy engine, confirmation transaction, model defaults, 90-second chat route, and evaluation scripts remain protected and unchanged.
+- **Production URL:** https://twiggy-genie-lac.vercel.app
+- **Production app baseline before final acceptance polish:** main `2588d7bc754fd2f1c17e0d54d3c9536b7b75f7b2`; Vercel deployment `dpl_EgriCWq4Xz2Puib759UYhN4Mhakn` (READY, sin1).
+- **UI scope:** sticky six-stage dining narrative, chapter-synced progress, readiness-led preloader (2,860 ms in the 24 Dec production capture), reduced-motion behavior, shared button/navigation/touch interactions, and responsive mobile cart sheet.
+- **Confirmation:** browser posts the active conversation ID to `/api/chat/confirm`; the authenticated route reads the server-owned pending confirmation ID from the conversation and invokes `place_order`. Browser never supplies or mints that ID.
+- **Capture-harness root cause:** the first confirmation timeout was caused by the capture helper navigating back to `/genie` after taking the preview screenshot. That navigation cleared the in-memory preview before Confirm. The app confirmation route was not reached in that failed run. The corrected helper captures the current page without navigation.
+- **Production order evidence:** order `3a81b740-2039-4901-a122-0f942884d7a2`, Biryani Hub 70 / D1731 Sprouts Chaat (Special), ₹270. Confirm returned HTTP 200 / `placed`; Track request completed; Cancel returned HTTP 200. Neon recorded confirmation `used_at` at `2026-12-24T13:31:00.361Z` and order `cancelled_at` at `2026-12-24T13:31:07.008Z`. Synthetic QA account was subsequently removed.
+- **Verified separately:** desktop signup, onboarding, D1731 add without reload, Preview, placement, Track request and cancellation; six chapter active states 01–06; English/Hinglish language switch; profile language `en` and allergen exclusion `peanuts`.
+- **Still requiring the final `after-4` capture:** Cancel disabled state, reload restoration, desktop `/orders` and order detail, mobile composer/cart sheet/Preview and mobile order history. The prior run stopped because a case-insensitive `CANCELLED` text locator matched both the badge and timeline; the final harness now uses exact `data-testid="order-status"` selectors.
+- **Availability:** opening hours are evaluated server-side and fail closed. D1444 is the before-23:00 IST dish; D1731 is available in its 18:00–02:00 IST window. The capture records actual IST time and server response.
+- **Evaluation:** retain the measured **11/25** result. No benchmark improvement is claimed.
+- **Protected scope:** `/mcp`, `/api/eval/token`, policy engine, confirmation transaction, model defaults, `maxDuration=90`, and evaluation scripts remain untouched.

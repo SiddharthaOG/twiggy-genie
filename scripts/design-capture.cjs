@@ -2,7 +2,7 @@
 /**
  * One combined production visual capture and authenticated acceptance pass.
  * Run once after release: node scripts/design-capture.cjs
- * Artifacts: reports/design_iteration/YYYY-MM-DD/after-3/
+ * Artifacts: reports/design_iteration/YYYY-MM-DD/after-4/
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -10,27 +10,38 @@ const { chromium } = require("@playwright/test");
 
 const BASE_URL = (process.env.DESIGN_BASE_URL || "https://twiggy-genie-lac.vercel.app").replace(/\/+$/, "");
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-const OUTPUT = path.join(process.cwd(), "reports", "design_iteration", DATE, "after-3");
+const OUTPUT = path.join(process.cwd(), "reports", "design_iteration", DATE, "after-4");
 const DESKTOP = { width: 1440, height: 900 };
 const MOBILE = { width: 390, height: 844 };
 const summary = {
   baseUrl: BASE_URL, capturedAt: new Date().toISOString(), istDate: DATE,
   loader: { observed: false, durationMs: null, reducedMotion: "no-preference" },
-  sticky: { chapters: [], cardPositions: [], activeStateChanged: false, cardStayedNearHeader: false, rootOverflow: null },
+  sticky: { chapters: [], cardPositions: [], activeStateChanged: false, cardStayedNearHeader: false, chapter06StageY: null, rootOverflow: null },
   flow: { accountCreated: false, onboardingSaved: false, dishId: null, cartObserved: false,
     previewClicked: false, previewObserved: false, previewHitTest: null, confirmationId: null,
     confirmClicked: false, confirmResponse: null, reconfirmRequired: false, orderPlaced: false,
     orderId: null, orderRecordVerified: false, trackClicked: false, cancelled: false,
     cancelDisabledAfterward: false, reloadRestoredChat: false, reloadRestoredOrderCard: false,
-    ordersListedCancelled: false, mobileComposerVisible: false, mobileComposerNotCovered: false,
-    mobileCartOpened: false, mobilePreviewClicked: false, mobilePreviewCardObserved: false,
+    ordersListedCancelled: false, orderDetailListedCancelled: false, mobileComposerVisible: false,
+    mobileComposerUsable: false, mobileComposerNotCovered: false, mobileBeforeAddCaptured: false,
+    mobileAfterAddCaptured: false, mobileCartOpened: false, mobilePreviewClicked: false,
+    mobilePreviewCardObserved: false, mobilePreviewHitTest: null, mobileOrdersListedCancelled: false,
     languageHinglishObserved: false, englishReplyNoHinglish: false, languagePersisted: false,
     availabilityOutcome: null },
+  assertionFailures: [],
   captures: [], metrics: [], consoleErrors: [], pageErrors: [], requestFailures: [], httpErrors: [],
   accountEmail: null, fatalError: null
 };
 fs.mkdirSync(OUTPUT, { recursive: true });
 const safe = (value) => value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+function assertResult(name, passed, detail = null) {
+  if (!passed) summary.assertionFailures.push({ name, detail });
+  return passed;
+}
+async function isExactStatus(locator, expected) {
+  const value = (await locator.textContent().catch(() => ""))?.trim() ?? "";
+  return value === expected;
+}
 
 function attachDiagnostics(page) {
   page.on("console", (message) => { if (message.type() === "error") summary.consoleErrors.push(message.text().slice(0, 600)); });
@@ -115,8 +126,11 @@ async function recordStickyStory(page) {
   }
   summary.sticky.activeStateChanged = summary.sticky.chapters.length === 6 &&
     summary.sticky.chapters.every((v, index) => v.active === index);
+  summary.sticky.chapter06StageY = summary.sticky.cardPositions[5] ?? null;
   summary.sticky.cardStayedNearHeader = summary.sticky.cardPositions.length === 6 &&
-    summary.sticky.cardPositions.every((y) => y >= 90 && y <= 135);
+    summary.sticky.cardPositions.slice(1).every((y) => y >= 100 && y <= 135);
+  assertResult("sticky.active.01-to-06", summary.sticky.activeStateChanged, summary.sticky.chapters);
+  assertResult("sticky.card.pinned.after-first-chapter", summary.sticky.cardStayedNearHeader, summary.sticky.cardPositions);
 }
 
 async function main() {
@@ -180,9 +194,9 @@ async function main() {
 
     const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
     const parts = clock.split(":").map(Number), mins = parts[0] * 60 + parts[1];
-    const dishId = mins >= 1080 && mins < 1380 ? "D1731" : mins < 1380 ? "D1444" : null;
+    const dishId = mins >= 1080 || mins < 120 ? "D1731" : mins < 1380 ? "D1444" : null;
     summary.flow.dishId = dishId;
-    summary.flow.availabilityOutcome = dishId ? "Requested a server-side open-hours check for " + dishId + " at " + clock + " IST." : "After 23:00 IST: no add attempted; fail-closed.";
+    summary.flow.availabilityOutcome = dishId ? "Requested a server-side open-hours check for " + dishId + " at " + clock + " IST." : "No configured acceptance dish is eligible at this IST time; fail-closed.";
     if (dishId) {
       await page.locator("textarea").fill("Add dish " + dishId + " to my cart only if its restaurant is open right now. Use the exact dish ID " + dishId + ".");
       await page.getByRole("button", { name: /Send/i }).click();
@@ -209,6 +223,7 @@ async function main() {
       await page.getByRole("button", { name: /Yes, place order|Yes, place this order/i }).waitFor({ timeout: 20000 });
       summary.flow.previewObserved = true;
       await capture(page, "/genie", "genie-preview", DESKTOP, "desktop", { navigate: false });
+      assertResult("desktop.preview.hit-test", Boolean(summary.flow.previewHitTest?.ownButton), summary.flow.previewHitTest);
       const confirmButton = page.getByTestId("confirm-order");
       await confirmButton.waitFor({ state: "visible", timeout: 15000 });
       await confirmButton.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -249,6 +264,7 @@ async function main() {
       const orderApiResponse = await page.request.get(BASE_URL + "/api/orders/" + orderIdValue);
       summary.flow.orderRecordVerified = orderApiResponse.ok();
       summary.flow.orderApiStatus = orderApiResponse.status();
+      assertResult("desktop.order-api-record", summary.flow.orderRecordVerified, summary.flow.orderApiStatus);
       await capture(page, "/genie", "genie-placed", DESKTOP, "desktop", { navigate: false });
       const trackResponsePromise = page.waitForResponse(
         (response) => response.url().includes("/api/orders/") && response.request().method() === "GET",
@@ -256,8 +272,10 @@ async function main() {
       );
       await page.getByRole("button", { name: /Track order/i }).click({ timeout: 15000 });
       summary.flow.trackClicked = true;
-      await trackResponsePromise;
-      const cancel = page.getByRole("button", { name: /Cancel order/i });
+      const trackResponse = await trackResponsePromise;
+      summary.flow.trackHttpStatus = trackResponse.status();
+      assertResult("desktop.track-response", trackResponse.ok(), summary.flow.trackHttpStatus);
+      const cancel = page.getByTestId("cancel-order");
       if (await cancel.isEnabled().catch(() => false)) {
         const cancelResponsePromise = page.waitForResponse(
           (response) => response.url().includes("/api/orders/") && response.request().method() === "DELETE",
@@ -266,66 +284,176 @@ async function main() {
         await cancel.click({ timeout: 15000 });
         const cancelResponse = await cancelResponsePromise;
         summary.flow.cancelHttpStatus = cancelResponse.status();
-        await page.getByText(/CANCELLED/i).waitFor({ timeout: 30000 });
-        summary.flow.cancelled = true;
-      } else summary.flow.cancelBlocked = "Cancellation was already outside the allowed state.";
-      summary.flow.cancelDisabledAfterward = !(await cancel.isEnabled().catch(() => false));
+      } else {
+        summary.flow.cancelBlocked = "Cancellation was already outside the allowed state.";
+      }
+      const orderStatus = page.getByTestId("order-status");
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="order-status"]')?.textContent?.trim() === "CANCELLED",
+        null,
+        { timeout: 30000 }
+      ).catch(() => undefined);
+      summary.flow.cancelled = await isExactStatus(orderStatus, "CANCELLED");
+      summary.flow.cancelDisabledAfterward = await cancel.isDisabled().catch(() => false);
+      assertResult("desktop.cancelled.status-badge", summary.flow.cancelled);
+      assertResult("desktop.cancel-button.disabled-after-cancel", summary.flow.cancelDisabledAfterward);
       await capture(page, "/genie", "genie-cancelled", DESKTOP, "desktop", { navigate: false });
+
       await page.reload({ waitUntil: "domcontentloaded" });
-      await page.waitForTimeout(1300);
+      await page.locator(".tw-chat-composer").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      await page.waitForFunction(
+        () => document.querySelectorAll(".tw-message-user, .tw-message-assistant").length > 0,
+        null,
+        { timeout: 45000 }
+      ).catch(() => undefined);
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="order-status"]')?.textContent?.trim() === "CANCELLED",
+        null,
+        { timeout: 45000 }
+      ).catch(() => undefined);
       summary.flow.reloadRestoredChat = await page.locator(".tw-message-user, .tw-message-assistant").count() > 0;
-      summary.flow.reloadRestoredOrderCard = await page.getByText(/Order ID:/i).count() > 0;
+      summary.flow.reloadRestoredOrderCard = await isExactStatus(page.getByTestId("order-status"), "CANCELLED");
       summary.flow.languagePersisted = await page.getByRole("combobox", { name: "Genie response language" }).inputValue().catch(() => "") === "en";
-      await capture(page, "/genie", "genie-reload", DESKTOP, "desktop", { navigate: false });
+      assertResult("desktop.reload.chat-history-restored", summary.flow.reloadRestoredChat);
+      assertResult("desktop.reload.cancelled-order-card-restored", summary.flow.reloadRestoredOrderCard);
+      assertResult("desktop.reload.language-persisted", summary.flow.languagePersisted);
+      await capture(page, "/genie", "genie-cancelled-reload", DESKTOP, "desktop", { navigate: false });
+
       await page.goto(BASE_URL + "/orders", { waitUntil: "domcontentloaded", timeout: 60000 });
-      await page.waitForTimeout(800);
-      summary.flow.ordersListedCancelled = await page.getByText(/CANCELLED/i).count() > 0;
-      await capture(page, "/orders", "orders", DESKTOP, "desktop");
+      await page.getByTestId("order-list-item").first().waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      await page.waitForFunction(
+        () => [...document.querySelectorAll('[data-testid="order-status"]')].some((node) => node.textContent?.trim() === "CANCELLED"),
+        null,
+        { timeout: 30000 }
+      ).catch(() => undefined);
+      summary.flow.ordersListedCancelled = await page.locator('[data-testid="order-status"]').evaluateAll(
+        (nodes) => nodes.some((node) => node.textContent?.trim() === "CANCELLED")
+      ).catch(() => false);
+      assertResult("desktop.orders-list.cancelled-order-present", summary.flow.ordersListedCancelled);
+      await capture(page, "/orders", "orders", DESKTOP, "desktop", { navigate: false });
+
+      await page.goto(BASE_URL + "/orders/" + orderIdValue, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.getByTestId("order-status").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      summary.flow.orderDetailListedCancelled = await isExactStatus(page.getByTestId("order-status"), "CANCELLED");
+      assertResult("desktop.order-detail.cancelled-status", summary.flow.orderDetailListedCancelled);
+      await capture(page, "/orders/" + orderIdValue, "order-details", DESKTOP, "desktop", { navigate: false });
     }
 
     await page.setViewportSize(MOBILE);
     await page.goto(BASE_URL + "/genie", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.waitForTimeout(900);
-    summary.flow.mobileComposerVisible = await page.locator(".tw-chat-composer").isVisible().catch(() => false);
+    await page.locator(".tw-chat-composer").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+    const composer = page.locator(".tw-chat-composer");
+    const textarea = composer.locator("textarea");
+    summary.flow.mobileComposerVisible = await composer.isVisible().catch(() => false);
+    summary.flow.mobileComposerUsable = summary.flow.mobileComposerVisible && await textarea.isEnabled().catch(() => false);
     summary.flow.mobileComposerNotCovered = summary.flow.mobileComposerVisible &&
-      await page.locator(".tw-chat-composer").evaluate((element) => {
+      await composer.evaluate((element) => {
         const rect = element.getBoundingClientRect();
         const hit = document.elementFromPoint(rect.left + rect.width / 2, Math.max(0, rect.top + 12));
         return Boolean(hit && (element.contains(hit) || hit.closest(".tw-chat-composer")));
       });
-    await page.locator("textarea").fill("Add dish " + (summary.flow.dishId ?? "D1731") + " to my cart if the restaurant is still open. Use its exact dish ID.");
-    await page.getByRole("button", { name: /Send/i }).click();
-    await page.waitForTimeout(18000);
-    await capture(page, "/genie", "genie", MOBILE, "mobile", { navigate: false });
-    const openCart = page.locator(".tw-mobile-cart-trigger");
-    if (await openCart.isVisible().catch(() => false)) {
-      await openCart.click();
-      summary.flow.mobileCartOpened = await page.locator(".tw-mobile-cart-sheet").isVisible().catch(() => false);
-      await page.waitForTimeout(200);
-      const sheet = path.join(OUTPUT, "genie-cart-sheet-mobile.png");
-      await page.screenshot({ path: sheet, fullPage: false, animations: "disabled" });
-      summary.captures.push(path.relative(process.cwd(), sheet).replace(/\\/g, "/"));
-      const mobilePreview = page.locator(".tw-mobile-cart-sheet").getByRole("button", { name: /Preview order/i });
-      if (await mobilePreview.isEnabled().catch(() => false)) {
-        await mobilePreview.click();
-        summary.flow.mobilePreviewClicked = true;
-        await page.getByTestId("confirm-order").waitFor({ state: "visible", timeout: 20000 });
-        summary.flow.mobilePreviewCardObserved = true;
-        await capture(page, "/genie", "genie-mobile-preview", MOBILE, "mobile", { navigate: false, fullPage: false });
-        await page.getByRole("button", { name: /Dismiss/i }).click().catch(() => {});
+    assertResult("mobile.composer.visible", summary.flow.mobileComposerVisible);
+    assertResult("mobile.composer.usable", summary.flow.mobileComposerUsable);
+    assertResult("mobile.composer.not-covered", summary.flow.mobileComposerNotCovered);
+    await capture(page, "/genie", "genie-before-add", MOBILE, "mobile", { navigate: false, fullPage: false });
+    summary.flow.mobileBeforeAddCaptured = true;
+
+    if (dishId) {
+      const beforeMobileAssistant = await page.locator(".tw-message-assistant").count();
+      await textarea.fill("Add dish " + dishId + " to my cart only if its restaurant is open right now. Use the exact dish ID " + dishId + ".");
+      await composer.getByRole("button", { name: /Send/i }).click({ timeout: 15000 });
+      await page.waitForFunction(
+        (before) => document.querySelectorAll(".tw-message-assistant").length > before,
+        beforeMobileAssistant,
+        { timeout: 60000 }
+      ).catch(() => undefined);
+      const mobileTrigger = page.locator(".tw-mobile-cart-trigger");
+      await mobileTrigger.waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      await page.waitForFunction(
+        () => /[1-9] items/.test(document.querySelector(".tw-mobile-cart-trigger")?.textContent ?? ""),
+        null,
+        { timeout: 45000 }
+      ).catch(() => undefined);
+      summary.flow.mobileAfterAddCaptured = await mobileTrigger.isVisible().catch(() => false) &&
+        /[1-9] items/.test(await mobileTrigger.innerText().catch(() => ""));
+      assertResult("mobile.cart.added-and-visible", summary.flow.mobileAfterAddCaptured);
+      await capture(page, "/genie", "genie-after-add", MOBILE, "mobile", { navigate: false, fullPage: false });
+
+      if (await mobileTrigger.isVisible().catch(() => false)) {
+        await mobileTrigger.click({ timeout: 15000 });
+        const sheet = page.locator(".tw-mobile-cart-sheet");
+        summary.flow.mobileCartOpened = await sheet.isVisible().catch(() => false);
+        assertResult("mobile.cart-sheet.open", summary.flow.mobileCartOpened);
+        await page.waitForTimeout(200);
+        const sheetShot = path.join(OUTPUT, "genie-cart-sheet-mobile.png");
+        await page.screenshot({ path: sheetShot, fullPage: false, animations: "disabled" });
+        summary.captures.push(path.relative(process.cwd(), sheetShot).replace(/\\/g, "/"));
+
+        const mobilePreview = sheet.getByRole("button", { name: /Preview order/i });
+        if (await mobilePreview.isEnabled().catch(() => false)) {
+          const previewResponsePromise = page.waitForResponse(
+            (response) => response.url().includes("/api/cart/preview") && response.request().method() === "POST",
+            { timeout: 30000 }
+          );
+          await mobilePreview.click({ timeout: 15000 });
+          await previewResponsePromise;
+          summary.flow.mobilePreviewClicked = true;
+          const confirm = page.getByTestId("confirm-order");
+          await confirm.waitFor({ state: "visible", timeout: 30000 }).catch(() => undefined);
+          summary.flow.mobilePreviewCardObserved = await confirm.isVisible().catch(() => false);
+          if (summary.flow.mobilePreviewCardObserved) {
+            await confirm.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+            await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
+            summary.flow.mobilePreviewHitTest = await confirm.evaluate((node) => {
+              const rect = node.getBoundingClientRect();
+              const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+              return {
+                ownButton: hit === node || node.contains(hit),
+                cartOverlayPresent: Boolean(document.querySelector(".tw-mobile-cart-overlay")),
+                target: hit?.tagName ?? null
+              };
+            });
+          }
+          assertResult("mobile.preview.card-visible", summary.flow.mobilePreviewCardObserved);
+          assertResult("mobile.preview.not-intercepted", Boolean(summary.flow.mobilePreviewHitTest?.ownButton) &&
+            !summary.flow.mobilePreviewHitTest?.cartOverlayPresent, summary.flow.mobilePreviewHitTest);
+          await capture(page, "/genie", "genie-mobile-preview", MOBILE, "mobile", { navigate: false, fullPage: false });
+          await page.getByRole("button", { name: /Dismiss/i }).click().catch(() => {});
+        } else {
+          assertResult("mobile.preview.enabled", false, "Mobile Preview button was disabled.");
+        }
       }
+    } else {
+      summary.flow.mobileAfterAddCaptured = false;
+      summary.flow.mobileAvailability = "No test dish was eligible at the captured IST time; mobile add/Preview skipped fail-closed.";
     }
+
     await page.goto(BASE_URL + "/orders", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await capture(page, "/orders", "orders", MOBILE, "mobile");
-    await page.goto(BASE_URL + "/onboarding", { waitUntil: "domcontentloaded", timeout: 60000 });
-    await capture(page, "/onboarding", "onboarding-saved", MOBILE, "mobile");
+    await page.locator('[data-testid="order-list-item"]').first().waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+    summary.flow.mobileOrdersListedCancelled = await page.locator('[data-testid="order-status"]').evaluateAll(
+      (nodes) => nodes.some((node) => node.textContent?.trim() === "CANCELLED")
+    ).catch(() => false);
+    assertResult("mobile.orders.cancelled-order-present", summary.flow.mobileOrdersListedCancelled);
+    await capture(page, "/orders", "orders", MOBILE, "mobile", { navigate: false, fullPage: true });
+    const mobileOrderId = typeof summary.flow.orderId === "string"
+      ? summary.flow.orderId.replace("Order ID:", "").trim()
+      : "";
+    if (mobileOrderId) {
+      await page.goto(BASE_URL + "/orders/" + mobileOrderId, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.getByTestId("order-status").waitFor({ state: "visible", timeout: 45000 }).catch(() => undefined);
+      await capture(page, "/orders/" + mobileOrderId, "order-details", MOBILE, "mobile", { navigate: false, fullPage: true });
+    }
   } catch (error) {
     summary.fatalError = error instanceof Error ? error.name + ": " + error.message : String(error);
   } finally {
     if (context) await context.close().catch(() => {});
     if (browser) await browser.close().catch(() => {});
+    summary.finishedAt = new Date().toISOString();
     fs.writeFileSync(path.join(OUTPUT, "capture-summary.json"), JSON.stringify(summary, null, 2));
   }
 }
-main().then(() => { console.log(JSON.stringify(summary, null, 2)); if (summary.fatalError) process.exitCode = 1; })
+main().then(() => {
+  console.log(JSON.stringify(summary, null, 2));
+  if (summary.fatalError || summary.assertionFailures.length) process.exitCode = 1;
+})
   .catch((error) => { console.error(error); process.exitCode = 1; });
