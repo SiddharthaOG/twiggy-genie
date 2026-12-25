@@ -12,8 +12,10 @@
   --color-accent: #FF7A1F;
   --color-saffron: #F6B33D;
   --color-basil: #2E7D5B;
+  --color-basil-soft: #8CE0B6;
   --color-tomato: #B3261E;
   --color-dark: #1A1410;
+  --color-dark-card: #120D0A;
   --color-olive: #526348;
   --font-sans: var(--font-tw-ui), Inter, "DM Sans", system-ui, sans-serif;
   --font-display: var(--font-tw-display), Fraunces, "Instrument Serif", Georgia, serif;
@@ -33,8 +35,10 @@
   --tw-accent: #FF7A1F;
   --tw-saffron: #F6B33D;
   --tw-basil: #2E7D5B;
+  --tw-basil-soft: #8CE0B6;
   --tw-tomato: #B3261E;
   --tw-dark: #1A1410;
+  --tw-dark-card: #120D0A;
   --tw-dark-paper: #241B15;
   --tw-ring: rgba(194, 65, 12, 0.35);
   --tw-surface-warm: #F3E8D7;
@@ -111,6 +115,18 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 }
 
 /* Editorial atmospheric masks */
+.tw-hero-photo-fallback {
+  background:
+    radial-gradient(ellipse at 25% 20%, rgba(246, 179, 61, 0.24), transparent 55%),
+    radial-gradient(ellipse at 80% 75%, rgba(46, 125, 91, 0.2), transparent 50%),
+    linear-gradient(155deg, var(--tw-dark-paper) 0%, var(--tw-dark) 58%, var(--tw-dark-card) 100%);
+}
+.tw-hero-photo-overlay {
+  background: linear-gradient(to top, rgba(26, 20, 16, 0.9) 0%, rgba(26, 20, 16, 0.18) 55%, transparent 100%);
+}
+.tw-hero-preview-card {
+  background: rgba(26, 20, 16, 0.78);
+}
 .tw-hero-photo-mask {
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 58%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.96) 58%, transparent 100%);

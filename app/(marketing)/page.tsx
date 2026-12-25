@@ -35,10 +35,10 @@ const proof = [
 function ProcessFrame({ stepIndex }: { stepIndex: number }) {
   if (stepIndex === 0) {
     return (
-      <div className="space-y-3 rounded-2xl border border-white/10 bg-[#120D0A] p-4 text-xs text-white/90">
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
         <div className="flex items-center justify-between text-[10px] text-white/50">
           <span className="font-semibold uppercase tracking-widest">Ask Genie</span>
-          <span className="rounded-full bg-[var(--tw-basil)]/20 px-2 py-0.5 text-[#8CE0B6]">● Rules active</span>
+          <span className="rounded-full bg-[var(--tw-basil)]/20 px-2 py-0.5 text-[var(--tw-basil-soft)]">● Rules active</span>
         </div>
         <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-white/10 px-3.5 py-2.5 text-white">
           Spicy vegetarian dinner under ₹300. No peanuts.
@@ -55,7 +55,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
   }
   if (stepIndex === 1) {
     return (
-      <div className="space-y-3 rounded-2xl border border-white/10 bg-[#120D0A] p-4 text-xs text-white/90">
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[10px] uppercase tracking-widest text-[var(--tw-saffron)]">Verified dish</p>
@@ -65,7 +65,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
         </div>
         <p className="text-[11px] leading-5 text-white/65">Charred cottage cheese, saffron glaze, pickled shallots, mint chutney. No peanuts or tree nuts detected.</p>
         <div className="flex flex-wrap gap-1.5">
-          <span className="rounded-full bg-[var(--tw-basil)]/25 px-2.5 py-1 text-[10px] font-semibold text-[#8CE0B6]">✓ Vegetarian</span>
+          <span className="rounded-full bg-[var(--tw-basil)]/25 px-2.5 py-1 text-[10px] font-semibold text-[var(--tw-basil-soft)]">✓ Vegetarian</span>
           <span className="rounded-full bg-[var(--tw-saffron)]/20 px-2.5 py-1 text-[10px] font-semibold text-[var(--tw-saffron)]">Medium-spicy</span>
           <span className="rounded-full bg-white/10 px-2.5 py-1 text-[10px] text-white/75">Under ₹300</span>
         </div>
@@ -74,7 +74,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
   }
   if (stepIndex === 2) {
     return (
-      <div className="space-y-3 rounded-2xl border border-white/10 bg-[#120D0A] p-4 text-xs text-white/90">
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
         <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
           <span className="font-semibold text-white">The basket</span>
           <span className="rounded-full bg-[var(--tw-saffron)]/20 px-2.5 py-0.5 text-[10px] font-bold text-[var(--tw-saffron)]">2 items</span>
@@ -87,7 +87,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
           <span>1 × Garlic Naan</span>
           <strong className="tabular-nums">₹65</strong>
         </div>
-        <div className="flex items-center justify-between pt-1 text-[11px] text-[#8CE0B6]">
+        <div className="flex items-center justify-between pt-1 text-[11px] text-[var(--tw-basil-soft)]">
           <span>✓ Server re-checked allergens</span>
           <span className="tabular-nums font-bold text-white">₹330</span>
         </div>
@@ -96,7 +96,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
   }
   if (stepIndex === 3) {
     return (
-      <div className="space-y-3 rounded-2xl border border-[var(--tw-saffron)]/35 bg-[#120D0A] p-4 text-xs text-white/90">
+      <div className="space-y-3 rounded-2xl border border-[var(--tw-saffron)]/35 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
         <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--tw-saffron)]">Order preview</p>
         <div className="space-y-1.5 text-[11px] text-white/75">
           <div className="flex justify-between"><span>Restaurant</span><strong className="text-white">Deccan Hearth</strong></div>
@@ -113,7 +113,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
   }
   if (stepIndex === 4) {
     return (
-      <div className="space-y-3 rounded-2xl border border-[var(--tw-action)]/45 bg-[#120D0A] p-4 text-xs text-white/90">
+      <div className="space-y-3 rounded-2xl border border-[var(--tw-action)]/45 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
         <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--tw-accent)]">Explicit consent</p>
         <p className="text-sm font-medium text-white">Nothing is placed until you say yes.</p>
         <p className="text-[11px] leading-5 text-white/65">Confirmation tokens are single-use and resolved server-side. High-value baskets require a second acknowledgement.</p>
@@ -125,9 +125,9 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
     );
   }
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--tw-basil)]/35 bg-[#120D0A] p-4 text-xs text-white/90">
+    <div className="space-y-3 rounded-2xl border border-[var(--tw-basil)]/35 bg-[var(--tw-dark-card)] p-4 text-xs text-white/90">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[#8CE0B6]">Live tracking</span>
+        <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--tw-basil-soft)]">Live tracking</span>
         <span className="rounded-full bg-[var(--tw-saffron)]/20 px-2.5 py-0.5 text-[10px] font-bold text-[var(--tw-saffron)]">PREPARING</span>
       </div>
       <div className="grid grid-cols-4 gap-1.5 pt-1 text-[9px] font-bold uppercase tracking-wider">
@@ -157,6 +157,8 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
 
 export default function HomePage() {
   const [activeStep, setActiveStep] = useState(0);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [bannerImgFailed, setBannerImgFailed] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -215,23 +217,26 @@ export default function HomePage() {
           className="relative mx-auto w-full max-w-[600px]"
         >
           <div className="relative overflow-hidden rounded-[32px] border border-[var(--tw-line)] bg-[var(--tw-dark)] shadow-[0_32px_90px_rgba(26,20,16,.24)]">
-            <div className="relative aspect-[4/3] w-full">
-              <Image
-                src="/editorial/hero-paneer.webp"
-                alt="Charred paneer tikka and warm garlic naan served on matte stoneware plates in golden evening light"
-                fill
-                priority
-                sizes="(max-width: 1024px) 100vw, 560px"
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#1A1410]/90 via-[#1A1410]/18 to-transparent" />
+            <div className="tw-hero-photo-fallback relative aspect-[4/3] w-full">
+              {!heroImgFailed && (
+                <Image
+                  src="/editorial/hero-paneer.webp"
+                  alt="Charred paneer tikka and warm garlic naan served on matte stoneware plates in golden evening light"
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 560px"
+                  className="object-cover"
+                  onError={() => setHeroImgFailed(true)}
+                />
+              )}
+              <div className="tw-hero-photo-overlay absolute inset-0" />
             </div>
 
             <div className="relative z-10 -mt-20 p-5 sm:p-6">
-              <div className="rounded-2xl border border-white/15 bg-[#1A1410]/78 p-4 text-white backdrop-blur-md">
+              <div className="tw-hero-preview-card rounded-2xl border border-white/15 p-4 text-white backdrop-blur-md">
                 <div className="flex items-center justify-between gap-2 text-[10px]">
                   <span className="font-bold uppercase tracking-[.16em] text-[var(--tw-saffron)]">✳ Genie preview</span>
-                  <span className="rounded-full bg-[var(--tw-basil)]/25 px-2.5 py-0.5 font-semibold text-[#8CE0B6]">● Rules active</span>
+                  <span className="rounded-full bg-[var(--tw-basil)]/25 px-2.5 py-0.5 font-semibold text-[var(--tw-basil-soft)]">● Rules active</span>
                 </div>
                 <p className="mt-2.5 text-sm font-medium">“Spicy vegetarian dinner under ₹300. No peanuts.”</p>
                 <div className="mt-3 flex items-center justify-between border-t border-white/12 pt-3 text-xs text-white/75">
@@ -358,13 +363,16 @@ export default function HomePage() {
 
       <section id="quality" className="relative overflow-hidden bg-[var(--tw-dark)] px-5 py-24 text-[var(--tw-paper)] sm:px-10 lg:px-16">
         <div className="pointer-events-none absolute inset-0 opacity-30">
-          <Image
-            src="/editorial/table-biryani.webp"
-            alt=""
-            fill
-            sizes="100vw"
-            className="object-cover"
-          />
+          {!bannerImgFailed && (
+            <Image
+              src="/editorial/table-biryani.webp"
+              alt=""
+              fill
+              sizes="100vw"
+              className="object-cover"
+              onError={() => setBannerImgFailed(true)}
+            />
+          )}
           <div className="tw-editorial-banner-mask absolute inset-0" />
         </div>
 
