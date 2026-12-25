@@ -50,6 +50,10 @@ export function matchesDishQuery(dishName: string, query: string): boolean {
   return tokens.length > 0 && tokens.every(token => normalizedName.includes(token));
 }
 
+export function isSpicyDish(spiceLevel: number): boolean {
+  return Number.isFinite(spiceLevel) && spiceLevel >= 2;
+}
+
 export function buildSearchMenuPreview<T extends SearchDishCandidate>(
   dishes: T[],
   query: string | undefined,

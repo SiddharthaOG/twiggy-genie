@@ -1,6 +1,7 @@
-import { createMcpHandler, withMcpAuth } from "mcp-handler";
+﻿import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { registerTwiggyTools } from "@/src/server/mcp/register-tools";
 import { verifyMcpBearer } from "@/src/server/mcp/auth";
+import { applyMcpCors, handleMcpCorsOptions } from "@/src/server/mcp/cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,5 +16,11 @@ const authenticatedHandler = withMcpAuth(mcpHandler, verifyMcpBearer, {
   required: true
 });
 
-export const GET = authenticatedHandler;
-export const POST = authenticatedHandler;
+async function handleMcpRequest(request: Request): Promise<Response> {
+  const response = await authenticatedHandler(request);
+  return applyMcpCors(request, response);
+}
+
+export const GET = handleMcpRequest;
+export const POST = handleMcpRequest;
+export const OPTIONS = handleMcpCorsOptions;
