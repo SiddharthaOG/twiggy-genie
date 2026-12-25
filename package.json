@@ -24,7 +24,8 @@
     "groq:benchmark": "tsx scripts/groq-benchmark.ts",
     "high-value:positive-smoke": "tsx scripts/high-value-positive-smoke.ts",
     "high-value:negative-smoke": "tsx scripts/high-value-negative-smoke.ts",
-    "test:e2e:local": "node tests/local-browser-e2e.cjs"
+    "test:e2e:local": "node tests/local-browser-e2e.cjs",
+    "test:e2e:ui": "node tests/ui-e2e.harness.cjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",

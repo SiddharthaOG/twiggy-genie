@@ -155,6 +155,12 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
   );
 }
 
+// Set true once authentic photography is added at:
+//   public/editorial/hero-paneer.webp
+//   public/editorial/table-biryani.webp
+const HAS_EDITORIAL_HERO_ASSET = false;
+const HAS_EDITORIAL_BANNER_ASSET = false;
+
 export default function HomePage() {
   const [activeStep, setActiveStep] = useState(0);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -239,8 +245,8 @@ export default function HomePage() {
           className="relative mx-auto w-full max-w-[600px]"
         >
           <div className="relative overflow-hidden rounded-[32px] border border-[var(--tw-line)] bg-[var(--tw-dark)] shadow-[0_32px_90px_rgba(26,20,16,.24)]">
-            <div className="tw-hero-photo-fallback relative aspect-[4/3] w-full">
-              {!heroImgFailed && (
+            <div className="tw-hero-photo-fallback relative aspect-[4/3] w-full overflow-hidden">
+              {HAS_EDITORIAL_HERO_ASSET && !heroImgFailed ? (
                 <Image
                   src="/editorial/hero-paneer.webp"
                   alt="Charred paneer tikka and warm garlic naan served on matte stoneware plates in golden evening light"
@@ -250,8 +256,32 @@ export default function HomePage() {
                   className="object-cover"
                   onError={() => setHeroImgFailed(true)}
                 />
+              ) : (
+                <div className="absolute inset-0 flex flex-col justify-between p-5 sm:p-6">
+                  <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[.16em] text-white/60">
+                    <span>Hyderabad · Curated Table</span>
+                    <span className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-0.5 text-[var(--tw-saffron)]">Live menu</span>
+                  </div>
+                  <div className="my-auto grid gap-3 pb-16">
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/12 bg-[var(--tw-dark-card)]/90 px-4 py-3 text-white">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-[.14em] text-[var(--tw-saffron)]">Top match</p>
+                        <p className="display-font mt-0.5 text-xl sm:text-2xl">Smoked Paneer Tikka</p>
+                        <p className="mt-0.5 text-[11px] text-white/60">Deccan Hearth · Veg · No peanuts</p>
+                      </div>
+                      <div className="text-right">
+                        <strong className="tabular-nums text-base text-white">₹265</strong>
+                        <p className="text-[10px] text-[var(--tw-basil-soft)]">Verified</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-2.5 text-white/85">
+                      <span className="text-xs">Garlic Naan · Fresh tandoor</span>
+                      <strong className="tabular-nums text-xs text-white">₹65</strong>
+                    </div>
+                  </div>
+                </div>
               )}
-              <div className="tw-hero-photo-overlay absolute inset-0" />
+              <div className="tw-hero-photo-overlay pointer-events-none absolute inset-0" />
             </div>
 
             <div className="relative z-10 -mt-20 p-5 sm:p-6">
@@ -385,7 +415,7 @@ export default function HomePage() {
 
       <section id="quality" className="relative overflow-hidden bg-[var(--tw-dark)] px-5 py-24 text-[var(--tw-paper)] sm:px-10 lg:px-16">
         <div className="pointer-events-none absolute inset-0 opacity-30">
-          {!bannerImgFailed && (
+          {HAS_EDITORIAL_BANNER_ASSET && !bannerImgFailed && (
             <Image
               src="/editorial/table-biryani.webp"
               alt=""
