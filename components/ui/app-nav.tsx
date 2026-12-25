@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Brand } from "./brand";
 import { Button } from "./button";
+import { useModalDrawer } from "./use-modal-drawer";
 
 export type NavItem = {
   href: string;
@@ -33,36 +34,17 @@ export function FloatingNav({
 }: FloatingNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
   const firstLinkRef = useRef<HTMLAnchorElement | null>(null);
-  const wasOpenRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
-  useEffect(() => {
-    if (!menuOpen) {
-      if (wasOpenRef.current) {
-        triggerRef.current?.focus();
-        wasOpenRef.current = false;
-      }
-      return;
-    }
-    wasOpenRef.current = true;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const raf = window.requestAnimationFrame(() => firstLinkRef.current?.focus());
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [menuOpen]);
+  useModalDrawer({
+    open: menuOpen,
+    onClose: () => setMenuOpen(false),
+    containerRef: drawerRef,
+    triggerRef,
+    initialFocusRef: firstLinkRef
+  });
 
   return (
     <header className={"sticky top-3 z-40 px-3 sm:px-6 lg:px-10 " + className}>
@@ -114,6 +96,8 @@ export function FloatingNav({
           <>
             <motion.button
               type="button"
+              tabIndex={-1}
+              data-modal-backdrop="true"
               aria-label="Close navigation menu"
               className="fixed inset-0 z-30 bg-[var(--tw-espresso)]/35 backdrop-blur-[2px] md:hidden"
               initial={reduceMotion ? false : { opacity: 0 }}
@@ -123,6 +107,7 @@ export function FloatingNav({
               onClick={() => setMenuOpen(false)}
             />
             <motion.div
+              ref={drawerRef}
               id="tw-mobile-nav-drawer"
               role="dialog"
               aria-modal="true"
