@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from "motion/react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { ConstraintChip } from "@/components/ui/constraint-chip";
@@ -160,6 +160,8 @@ export default function HomePage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
   const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const progressScaleX = useSpring(scrollYProgress, { stiffness: 280, damping: 32, restDelta: 0.001 });
 
   useEffect(() => {
     const chapters = Array.from(document.querySelectorAll<HTMLElement>("[data-process-step]"));
@@ -178,6 +180,13 @@ export default function HomePage() {
 
   return (
     <main className="relative min-h-screen overflow-x-clip bg-[var(--tw-cream)]">
+      {!reduceMotion && (
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: progressScaleX }}
+          className="fixed inset-x-0 top-0 z-50 h-[2px] origin-left bg-[var(--tw-action)]"
+        />
+      )}
       <FloatingNav
         links={MARKETING_LINKS}
         cta={{ href: "/signup", label: "Get started", tone: "dark" }}
@@ -208,6 +217,19 @@ export default function HomePage() {
             <ConstraintChip tone="amber">Allergen checks</ConstraintChip>
             <ConstraintChip>Preview before consent</ConstraintChip>
           </div>
+          <nav aria-label="Order journey chapters" className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--tw-line)] pt-5 text-[11px] font-semibold text-[var(--tw-muted)]">
+            {steps.map(([num, label], idx) => (
+              <a
+                key={num}
+                href="#process"
+                onClick={() => setActiveStep(idx)}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-[var(--tw-espresso)]"
+              >
+                <span className="tabular-nums text-[var(--tw-action)]">{num}</span>
+                <span>{label}</span>
+              </a>
+            ))}
+          </nav>
         </motion.div>
 
         <motion.div
@@ -380,7 +402,7 @@ export default function HomePage() {
           <Reveal>
             <p className="eyebrow text-[var(--tw-saffron)]">— What we take seriously</p>
             <h2 className="display-font mt-5 text-4xl leading-[.98] sm:text-6xl">
-              Your rules are not just <em className="text-white/75">words in a prompt.</em>
+              Your rules aren’t just a prompt. <em className="text-white/75">They’re enforced.</em>
             </h2>
             <p className="mt-6 max-w-md text-sm leading-7 text-white/72">
               The assistant helps you explore. The server is responsible for enforcing the boundaries before a dish enters the cart or an order is placed.
