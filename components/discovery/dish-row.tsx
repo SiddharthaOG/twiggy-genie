@@ -23,7 +23,7 @@ export function DishRow({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <h4 className="text-sm font-bold text-[var(--tw-espresso)]">{dish.name}</h4>
-          <span className="text-sm font-bold tabular-nums text-[var(--tw-espresso)]">â‚¹{dish.price}</span>
+          <span className="text-sm font-bold tabular-nums text-[var(--tw-espresso)]">₹{dish.price}</span>
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -61,14 +61,14 @@ export function DishRow({
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
             className="grid h-8 w-8 place-items-center rounded-full text-sm font-bold text-[var(--tw-espresso)] disabled:opacity-40"
           >
-            âˆ’
+            −
           </button>
           <span className="w-6 text-center text-xs font-bold tabular-nums">{quantity}</span>
           <button
             type="button"
-            disabled={disabled || quantity >= 10}
+            disabled={disabled || quantity >= 20}
             aria-label={`Increase quantity for ${dish.name}`}
-            onClick={() => setQuantity((q) => Math.min(10, q + 1))}
+            onClick={() => setQuantity((q) => Math.min(20, q + 1))}
             className="grid h-8 w-8 place-items-center rounded-full text-sm font-bold text-[var(--tw-espresso)] disabled:opacity-40"
           >
             +
@@ -81,7 +81,7 @@ export function DishRow({
           onClick={() => onAdd(dish.id, quantity)}
           className="min-h-10 rounded-full bg-[var(--tw-espresso)] px-4 text-xs font-bold text-[var(--tw-paper)] transition-colors hover:bg-[var(--tw-action)] disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {adding ? "Addingâ€¦" : "Add"}
+          {adding ? "Adding…" : "Add"}
         </button>
       </div>
     </div>

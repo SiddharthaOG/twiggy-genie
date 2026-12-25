@@ -5,7 +5,7 @@ import { normalizeAllergens, normalizeCity, restaurantIsOpenNow, type VegType } 
 import { calculateEta, haversineKm } from "./location";
 import { assertDishAllowed, DomainError, mergeConstraints, dishFitsBudgetFilter } from "./policy";
 import { loadProfile } from "./user-context";
-import { buildSearchMenuPreview, isBroadCuisineLabel, matchesDishQuery, normalizeDishSearchQuery } from "./search-utils";
+import { buildSearchMenuPreview, isBroadCuisineLabel, isSpicyDish, matchesDishQuery, normalizeDishSearchQuery } from "./search-utils";
 
 const safeName = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 80);
 
@@ -77,6 +77,7 @@ export async function searchRestaurants(userId: string, input: SearchRestaurantI
     const matchingDishExists = Boolean(normalizedQuery && compatible.some(dish => matchesDishQuery(dish.name, normalizedQuery)));
     if (normalizedQuery && !restaurantMatches && !matchingDishExists) return [];
     if (!compatible.length) return [];
+    if (input.spice_preference === "spicy" && !compatible.some(dish => isSpicyDish(dish.spiceLevel))) return [];
 
     const cheapest = compatible.reduce((a, b) => a.price < b.price ? a : b);
     const fastest = compatible.reduce((a, b) => a.prepMinutes < b.prepMinutes ? a : b);

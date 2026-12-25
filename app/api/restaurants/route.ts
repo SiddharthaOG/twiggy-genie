@@ -5,6 +5,25 @@ import { DomainError } from "@/src/server/domain/policy";
 
 export const runtime = "nodejs";
 
+const MAX_QUERY_LENGTH = 120;
+const MAX_CUISINE_LENGTH = 80;
+const MIN_LIMIT = 1;
+const MAX_LIMIT = 25;
+
+function validationError(message: string) {
+  return NextResponse.json(
+    { error: { code: "VALIDATION_ERROR", message } },
+    { status: 400 }
+  );
+}
+
+function parseBooleanParam(raw: string | null, name: string, fallback: boolean): { ok: true; value: boolean } | { ok: false; response: NextResponse } {
+  if (raw === null) return { ok: true, value: fallback };
+  if (raw === "true") return { ok: true, value: true };
+  if (raw === "false") return { ok: true, value: false };
+  return { ok: false, response: validationError(`Invalid ${name} parameter. Expected "true" or "false".`) };
+}
+
 export async function GET(request: Request) {
   try {
     const user = await getSessionUser();
@@ -16,26 +35,61 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    const query = url.searchParams.get("q") ?? undefined;
-    const cuisine = url.searchParams.get("cuisine") ?? undefined;
-    const vegOnly = url.searchParams.get("veg_only") === "true";
-    const openNowParam = url.searchParams.get("open_now");
-    const openNow = openNowParam === "false" ? false : true;
+    const queryRaw = url.searchParams.get("q");
+    if (queryRaw !== null && queryRaw.length > MAX_QUERY_LENGTH) {
+      return validationError(`Search query must be ${MAX_QUERY_LENGTH} characters or fewer.`);
+    }
+    const query = queryRaw?.trim() ? queryRaw.trim() : undefined;
+
+    const cuisineRaw = url.searchParams.get("cuisine");
+    if (cuisineRaw !== null && cuisineRaw.length > MAX_CUISINE_LENGTH) {
+      return validationError(`Cuisine filter must be ${MAX_CUISINE_LENGTH} characters or fewer.`);
+    }
+    const cuisine = cuisineRaw?.trim() ? cuisineRaw.trim() : undefined;
+
+    const vegOnlyParsed = parseBooleanParam(url.searchParams.get("veg_only"), "veg_only", false);
+    if (!vegOnlyParsed.ok) return vegOnlyParsed.response;
+
+    const openNowParsed = parseBooleanParam(url.searchParams.get("open_now"), "open_now", true);
+    if (!openNowParsed.ok) return openNowParsed.response;
+
     const maxPriceRaw = url.searchParams.get("max_price");
-    const maxDishPrice = maxPriceRaw ? Number(maxPriceRaw) : undefined;
+    let maxDishPrice: number | undefined;
+    if (maxPriceRaw !== null) {
+      const parsed = Number(maxPriceRaw);
+      if (maxPriceRaw.trim() === "" || !Number.isFinite(parsed) || parsed <= 0) {
+        return validationError("max_price must be a positive number.");
+      }
+      maxDishPrice = parsed;
+    }
+
     const spiceRaw = url.searchParams.get("spice");
-    const spicePreference = spiceRaw === "spicy" || spiceRaw === "mild" ? spiceRaw : undefined;
+    let spicePreference: "spicy" | "mild" | undefined;
+    if (spiceRaw !== null) {
+      if (spiceRaw !== "spicy" && spiceRaw !== "mild") {
+        return validationError('Invalid spice parameter. Expected "spicy" or "mild".');
+      }
+      spicePreference = spiceRaw;
+    }
+
     const limitRaw = url.searchParams.get("limit");
-    const limit = limitRaw ? Number(limitRaw) : 20;
+    let limit = 20;
+    if (limitRaw !== null) {
+      const parsed = Number(limitRaw);
+      if (limitRaw.trim() === "" || !Number.isInteger(parsed) || parsed < MIN_LIMIT || parsed > MAX_LIMIT) {
+        return validationError(`limit must be an integer between ${MIN_LIMIT} and ${MAX_LIMIT}.`);
+      }
+      limit = parsed;
+    }
 
     const result = await searchRestaurants(user.id, {
       query,
       cuisine,
-      veg_only: vegOnly,
-      max_dish_price: Number.isFinite(maxDishPrice) ? maxDishPrice : undefined,
+      veg_only: vegOnlyParsed.value,
+      max_dish_price: maxDishPrice,
       spice_preference: spicePreference,
-      open_now: openNow,
-      limit: Number.isFinite(limit) ? limit : 20
+      open_now: openNowParsed.value,
+      limit
     });
 
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });

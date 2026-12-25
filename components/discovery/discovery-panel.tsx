@@ -8,9 +8,28 @@ import type { DiscoveryRestaurant, RestaurantMenuPayload } from "./types";
 
 const CUISINE_FILTERS = ["All", "North Indian", "South Indian", "Biryani", "Chinese", "Street Food"];
 
+type CartFeedback = {
+  kind: "success" | "error";
+  message: string;
+} | null;
+
+type PendingReplace = {
+  dishId: string;
+  quantity: number;
+  message: string;
+} | null;
+
+function isAbortError(cause: unknown): boolean {
+  return cause instanceof DOMException
+    ? cause.name === "AbortError"
+    : cause instanceof Error && cause.name === "AbortError";
+}
+
 export function DiscoveryPanel() {
   const restaurantRequestId = useRef(0);
   const menuRequestId = useRef(0);
+  const restaurantAbortRef = useRef<AbortController | null>(null);
+  const menuAbortRef = useRef<AbortController | null>(null);
   const [query, setQuery] = useState("");
   const [cuisine, setCuisine] = useState("All");
   const [vegOnly, setVegOnly] = useState(false);
@@ -25,9 +44,20 @@ export function DiscoveryPanel() {
   const [menuLoading, setMenuLoading] = useState(false);
   const [menuError, setMenuError] = useState("");
   const [addingDishId, setAddingDishId] = useState<string | null>(null);
-  const [cartFeedback, setCartFeedback] = useState("");
+  const [cartFeedback, setCartFeedback] = useState<CartFeedback>(null);
+  const [pendingReplace, setPendingReplace] = useState<PendingReplace>(null);
+
+  useEffect(() => {
+    return () => {
+      restaurantAbortRef.current?.abort();
+      menuAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadRestaurants = useCallback(async () => {
+    restaurantAbortRef.current?.abort();
+    const controller = new AbortController();
+    restaurantAbortRef.current = controller;
     const requestId = ++restaurantRequestId.current;
     setLoading(true);
     setError("");
@@ -41,13 +71,16 @@ export function DiscoveryPanel() {
       params.set("open_now", "true");
       params.set("limit", "20");
 
-      const response = await fetch(`/api/restaurants?${params.toString()}`, { cache: "no-store" });
+      const response = await fetch(`/api/restaurants?${params.toString()}`, {
+        cache: "no-store",
+        signal: controller.signal
+      });
       const body = await response.json() as { restaurants?: DiscoveryRestaurant[]; error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? "Could not load kitchens.");
       if (requestId !== restaurantRequestId.current) return;
       setRestaurants(body.restaurants ?? []);
     } catch (cause) {
-      if (requestId !== restaurantRequestId.current) return;
+      if (isAbortError(cause) || requestId !== restaurantRequestId.current) return;
       setError(cause instanceof Error ? cause.message : "Could not load kitchens.");
     } finally {
       if (requestId === restaurantRequestId.current) setLoading(false);
@@ -55,6 +88,7 @@ export function DiscoveryPanel() {
   }, [query, cuisine, vegOnly, under300, spicy]);
 
   useEffect(() => {
+    restaurantAbortRef.current?.abort();
     restaurantRequestId.current += 1;
     const timer = window.setTimeout(() => {
       void loadRestaurants();
@@ -63,42 +97,68 @@ export function DiscoveryPanel() {
   }, [loadRestaurants]);
 
   const openRestaurant = useCallback(async (id: string) => {
+    menuAbortRef.current?.abort();
+    const controller = new AbortController();
+    menuAbortRef.current = controller;
     const requestId = ++menuRequestId.current;
     setSelectedId(id);
     setMenu(null);
     setMenuLoading(true);
     setMenuError("");
-    setCartFeedback("");
+    setCartFeedback(null);
+    setPendingReplace(null);
     try {
-      const response = await fetch(`/api/restaurants/${encodeURIComponent(id)}`, { cache: "no-store" });
+      const response = await fetch(`/api/restaurants/${encodeURIComponent(id)}`, {
+        cache: "no-store",
+        signal: controller.signal
+      });
       const body = await response.json() as RestaurantMenuPayload & { error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? "Could not load menu.");
       if (requestId !== menuRequestId.current) return;
       setMenu(body);
     } catch (cause) {
-      if (requestId !== menuRequestId.current) return;
+      if (isAbortError(cause) || requestId !== menuRequestId.current) return;
       setMenuError(cause instanceof Error ? cause.message : "Could not load menu.");
     } finally {
       if (requestId === menuRequestId.current) setMenuLoading(false);
     }
   }, []);
 
-  const handleAddDish = useCallback(async (dishId: string, quantity: number) => {
+  const handleAddDish = useCallback(async (dishId: string, quantity: number, replaceCart = false) => {
     setAddingDishId(dishId);
-    setCartFeedback("");
+    setCartFeedback(null);
+    if (replaceCart) setPendingReplace(null);
     try {
       const response = await fetch("/api/cart", {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dish_id: dishId, quantity, mode: "add" })
+        body: JSON.stringify({
+          dish_id: dishId,
+          quantity,
+          mode: "add",
+          ...(replaceCart ? { replace_cart: true } : {})
+        })
       });
-      const body = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(body.error?.message ?? "Could not add dish to basket.");
-      setCartFeedback("Added to your basket.");
+      const body = await response.json() as { error?: { code?: string; message?: string } };
+      if (!response.ok) {
+        if (response.status === 409 && body.error?.code === "CART_RESTAURANT_MISMATCH" && !replaceCart) {
+          setPendingReplace({
+            dishId,
+            quantity,
+            message: body.error?.message ?? "Your basket contains items from another restaurant. Replace it to add this dish?"
+          });
+          return;
+        }
+        throw new Error(body.error?.message ?? "Could not add dish to basket.");
+      }
+      setCartFeedback({ kind: "success", message: replaceCart ? "Basket replaced and dish added." : "Added to your basket." });
       window.dispatchEvent(new CustomEvent("twiggy:cart-updated", { detail: body }));
     } catch (cause) {
-      setCartFeedback(cause instanceof Error ? cause.message : "Could not add dish to basket.");
+      setCartFeedback({
+        kind: "error",
+        message: cause instanceof Error ? cause.message : "Could not add dish to basket."
+      });
     } finally {
       setAddingDishId(null);
     }
@@ -110,7 +170,15 @@ export function DiscoveryPanel() {
         <div className="flex items-center justify-between border-b border-[var(--tw-line)] bg-[var(--tw-paper)] px-5 py-4">
           <button
             type="button"
-            onClick={() => { menuRequestId.current += 1; setSelectedId(null); setMenu(null); setMenuError(""); setCartFeedback(""); }}
+            onClick={() => {
+              menuAbortRef.current?.abort();
+              menuRequestId.current += 1;
+              setSelectedId(null);
+              setMenu(null);
+              setMenuError("");
+              setCartFeedback(null);
+              setPendingReplace(null);
+            }}
             className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--tw-line)] bg-[var(--tw-cream)] px-4 text-xs font-bold text-[var(--tw-espresso)] transition-colors hover:border-[var(--tw-action)]"
           >
             <span aria-hidden="true">←</span> All kitchens
@@ -145,9 +213,38 @@ export function DiscoveryPanel() {
                   </ConstraintChip>
                   <ConstraintChip>{menu.dishes.length} dishes</ConstraintChip>
                 </div>
-                {cartFeedback && (
+                {pendingReplace && (
+                  <div
+                    role="alert"
+                    className="mt-3 rounded-xl border border-[var(--tw-tomato)]/25 bg-[var(--tw-tomato)]/10 px-3 py-3 text-xs text-[var(--tw-espresso)]"
+                  >
+                    <p className="font-semibold text-[var(--tw-tomato)]">{pendingReplace.message}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleAddDish(pendingReplace.dishId, pendingReplace.quantity, true)}
+                        className="rounded-full bg-[var(--tw-espresso)] px-3 py-1.5 font-bold text-[var(--tw-paper)] hover:bg-[var(--tw-action)]"
+                      >
+                        Replace basket
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPendingReplace(null)}
+                        className="rounded-full border border-[var(--tw-line)] bg-[var(--tw-paper)] px-3 py-1.5 font-semibold text-[var(--tw-cocoa)]"
+                      >
+                        Keep current basket
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {cartFeedback && cartFeedback.kind === "success" && (
                   <p role="status" className="mt-3 rounded-xl bg-[var(--tw-cream-2)] px-3 py-2 text-xs font-semibold text-[var(--tw-espresso)]">
-                    {cartFeedback}
+                    {cartFeedback.message}
+                  </p>
+                )}
+                {cartFeedback && cartFeedback.kind === "error" && (
+                  <p role="alert" className="mt-3 rounded-xl border border-[var(--tw-tomato)]/25 bg-[var(--tw-tomato)]/10 px-3 py-2 text-xs font-semibold text-[var(--tw-tomato)]">
+                    {cartFeedback.message}
                   </p>
                 )}
               </div>
@@ -199,6 +296,7 @@ export function DiscoveryPanel() {
             <button
               key={item}
               type="button"
+              aria-pressed={cuisine === item}
               onClick={() => setCuisine(item)}
               className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 cuisine === item
