@@ -202,8 +202,26 @@ export function GenieChat() {
     }
   }, [conversation]);
 
-  if (setupError) return <div className="card p-6 text-sm text-red-700">{setupError}</div>;
-  if (!conversation) return <div className="card flex min-h-[420px] items-center justify-center text-sm text-[var(--tw-muted)]">Waking up your Genie…</div>;
+  if (setupError) return <div className="card p-6 text-sm text-[var(--tw-tomato)]" role="alert">{setupError}</div>;
+  if (!conversation) {
+    return (
+      <div className="card flex min-h-[420px] flex-col gap-5 p-6" role="status" aria-live="polite" aria-label="Loading Genie">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-2xl tw-tool-trace-progress" />
+          <div className="space-y-2">
+            <div className="h-4 w-28 rounded-full tw-tool-trace-progress" />
+            <div className="h-3 w-44 rounded-full bg-[var(--tw-cream-2)]" />
+          </div>
+        </div>
+        <div className="space-y-3 pt-4">
+          <div className="h-16 w-3/4 rounded-2xl bg-[var(--tw-cream)]" />
+          <div className="ml-auto h-12 w-1/2 rounded-2xl bg-[var(--tw-cream-2)]" />
+          <div className="h-20 w-2/3 rounded-2xl bg-[var(--tw-cream)]" />
+        </div>
+        <p className="mt-auto text-center text-xs text-[var(--tw-muted)]">Preparing your Genie…</p>
+      </div>
+    );
+  }
 
   return (
     <ChatWorkspace
@@ -251,10 +269,20 @@ function ChatWorkspace({
   onDismissPreview: () => void;
   refreshKey: number;
 }) {
-  const transport = new DefaultChatTransport({ api: "/api/chat", body: { conversationId } });
-  const { messages, sendMessage, status } = useChat({ transport, messages: initialMessages });
+  const transport = useMemo(
+    () => new DefaultChatTransport({ api: "/api/chat", body: { conversationId } }),
+    [conversationId]
+  );
+  const { messages, sendMessage, status, error: chatError, stop, regenerate } = useChat({ transport, messages: initialMessages });
   const [input, setInput] = useState("");
   const processedCartParts = useRef(new Set<string>());
+  const feedRef = useRef<HTMLDivElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const submittingRef = useRef(false);
+  const reduceMotion = useMemo(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    []
+  );
 
   useEffect(() => {
     for (const message of messages) {
@@ -287,12 +315,30 @@ function ChatWorkspace({
   }, [onDismissPreview, serverPreviewPart]);
   const busy = status === "submitted" || status === "streaming";
 
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el || !isNearBottomRef.current) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: reduceMotion ? "auto" : "smooth"
+    });
+  }, [messages, shownPreview, recentOrder, chatError, busy, reduceMotion]);
+
+  async function sendPrompt(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || busy || submittingRef.current) return;
+    submittingRef.current = true;
+    setInput("");
+    try {
+      await sendMessage({ text: trimmed });
+    } finally {
+      submittingRef.current = false;
+    }
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const text = input.trim();
-    if (!text || busy) return;
-    setInput("");
-    await sendMessage({ text });
+    await sendPrompt(input);
   }
 
   return (
@@ -300,13 +346,20 @@ function ChatWorkspace({
       <section className="tw-chat-panel card flex min-h-[min(74vh,780px)] flex-col overflow-hidden">
         <div className="tw-genie-panel-head flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]">✳</span>
-            <div><h1 className="display-font text-2xl">Genie</h1><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div>
+            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]" aria-hidden="true">✳</span>
+            <div><h2 className="display-font text-2xl">Genie</h2><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div>
           </div>
           <div className="tw-header-controls flex flex-wrap items-center justify-end gap-2"><LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
         </div>
 
-        <div className="tw-conversation-feed flex-1 space-y-4 overflow-y-auto p-5 sm:p-6">
+        <div
+          ref={feedRef}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+          }}
+          className="tw-conversation-feed flex-1 space-y-4 overflow-y-auto p-5 sm:p-6"
+        >
           {messages.length === 0 && (
             <div className="tw-empty-state grid content-center gap-8 py-5">
               <div>
@@ -315,7 +368,7 @@ function ChatWorkspace({
                 <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--tw-muted)]">Tell Genie what sounds good. Your diet, allergens and budget travel with the request, and every order stays yours to approve.</p>
                 <div className="mt-7 flex flex-wrap gap-2">
                   {["Something spicy under ₹300", "Jain lunch, not too spicy", "A quick dinner for one"].map((value) => (
-                    <button key={value} onClick={() => void sendMessage({ text: value })} className="tw-suggestion-button min-h-11 rounded-full border border-[var(--tw-line)] bg-white/85 px-4 py-3 text-xs font-semibold shadow-sm hover:border-[var(--tw-action)]">{value} <span aria-hidden>↗</span></button>
+                    <button type="button" key={value} disabled={busy} onClick={() => void sendPrompt(value)} className="tw-suggestion-button min-h-11 rounded-full border border-[var(--tw-line)] bg-white/85 px-4 py-3 text-xs font-semibold shadow-sm hover:border-[var(--tw-action)] disabled:opacity-50">{value} <span aria-hidden>↗</span></button>
                   ))}
                 </div>
                 <div className="mt-8 flex flex-wrap gap-2"><ConstraintChip tone="green">Rules stay active</ConstraintChip><ConstraintChip tone="amber">No silent substitutions</ConstraintChip><ConstraintChip>Nothing placed without your yes</ConstraintChip></div>
@@ -341,9 +394,10 @@ function ChatWorkspace({
                   return <ChatMessage key={index} role="assistant" text={item.data.message} />;
                 }
                 if (item.type.startsWith("tool-")) {
-                  const done = item.state === "output-available";
+                  const hasError = item.state === "output-error" || Boolean(item.output && typeof item.output === "object" && "error" in item.output);
+                  const done = item.state === "output-available" && !hasError;
                   const label = item.toolName ?? item.type.replace("tool-", "");
-                  return <ToolTrace key={index} label={label.replaceAll("_", " ")} status={done ? "complete" : "running"} />;
+                  return <ToolTrace key={index} label={label.replaceAll("_", " ")} status={hasError ? "error" : done ? "complete" : "running"} />;
                 }
                 return null;
               })}
@@ -351,7 +405,15 @@ function ChatWorkspace({
           ))}
 
           {busy && <ToolTrace label="Genie is thinking…" status="running" />}
-          {previewError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{previewError}</p>}
+          {chatError && (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--tw-tomato)]/25 bg-[var(--tw-tomato)]/10 p-3 text-xs text-[var(--tw-tomato)]">
+              <span>{chatError.message || "Genie hit an error while responding."}</span>
+              <Button type="button" tone="outline" className="px-3 py-1.5 text-xs" onClick={() => void regenerate()}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {previewError && <p role="alert" className="rounded-xl bg-[var(--tw-tomato)]/10 p-3 text-xs text-[var(--tw-tomato)]">{previewError}</p>}
           {notice && <p role="status" className="rounded-xl bg-[var(--tw-basil)]/10 p-3 text-xs font-semibold text-[var(--tw-basil)]">{notice}</p>}
           {recentOrder && <PlacedOrderCard key={recentOrder.order_id} order={recentOrder} />}
 
@@ -359,7 +421,7 @@ function ChatWorkspace({
             <div className="rounded-2xl border border-[var(--tw-action)]/30 bg-[var(--tw-cream)] p-4">
               <div className="flex items-center justify-between">
                 <p className="eyebrow text-[var(--tw-action)]">Order preview</p>
-                <button onClick={dismissPreview} className="text-xs text-[var(--tw-muted)]">Dismiss</button>
+                <button type="button" onClick={dismissPreview} className="inline-flex min-h-11 items-center rounded-full px-3 text-xs text-[var(--tw-muted)] transition-colors hover:bg-[var(--tw-cream-2)] hover:text-[var(--tw-espresso)]">Dismiss</button>
               </div>
               <h3 className="display-font mt-1 text-2xl">{shownPreview.restaurant.name}</h3>
               <div className="mt-3 space-y-2">
@@ -377,7 +439,7 @@ function ChatWorkspace({
                 </p>
               )}
               {reconfirm && <p className="mt-3 rounded-xl bg-[var(--tw-action)]/10 p-3 text-xs font-semibold text-[var(--tw-action-hover)]">The server has recorded the first acknowledgement request. Confirm once more to place the order.</p>}
-              <Button data-testid="confirm-order" motionEnabled={false} className="mt-4 w-full" tone="dark" onClick={handleApprove} disabled={confirming}>
+              <Button data-testid="confirm-order" motionEnabled={false} className="mt-4 w-full" tone="accent" onClick={handleApprove} disabled={confirming}>
                 {confirming ? "Confirming…" : reconfirm ? "Yes, place this order" : "Yes, place order"} <span aria-hidden>→</span>
               </Button>
             </div>
@@ -386,13 +448,17 @@ function ChatWorkspace({
 
         <form onSubmit={submit} className="tw-chat-composer border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">
           <div className="flex items-end gap-2 rounded-[20px] border border-[var(--tw-line)] bg-white p-2 focus-within:border-[var(--tw-action)]">
-            <textarea value={input} onChange={(event) => setInput(event.target.value)} rows={1} placeholder="Tell Genie what you're craving…" className="max-h-32 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none" onKeyDown={(event) => {
+            <textarea aria-label="Ask Genie what to eat" value={input} onChange={(event) => setInput(event.target.value)} rows={1} placeholder="Tell Genie what you're craving…" className="max-h-32 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none" onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                void submit(event as unknown as React.FormEvent<HTMLFormElement>);
+                void sendPrompt(input);
               }
             }} />
-            <Button type="submit" tone="saffron" disabled={busy || !input.trim()} className="mb-1 px-4 py-3">Send ↑</Button>
+            {busy ? (
+              <Button type="button" tone="dark" onClick={() => stop()} className="mb-1 px-4 py-3">Stop</Button>
+            ) : (
+              <Button type="submit" tone="saffron" disabled={!input.trim()} className="mb-1 px-4 py-3">Send ↑</Button>
+            )}
           </div>
           <p className="mt-2 text-center text-[10px] text-[var(--tw-muted)]">Genie checks every dish against your saved food rules. You approve every order.</p>
         </form>
