@@ -5,7 +5,15 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "../ui/button";
 import { ConstraintChip } from "../ui/constraint-chip";
 import { useModalDrawer } from "../ui/use-modal-drawer";
-import { createCartResponseTracker, createSerialQueue } from "./cart-sync";
+import {
+  buildCartPatchPayload,
+  createCartResponseTracker,
+  createSerialQueue,
+  EMPTY_CART_ERROR,
+  nextCartErrorOnReadStart,
+  nextCartErrorOnReadSuccess,
+  type CartErrorState
+} from "./cart-sync";
 
 export type CartItem = {
   dish_id: string; name: string; quantity: number; unit_price: number;
@@ -31,12 +39,19 @@ export function formatItemCount(count: number): string {
   return `${count} ${count === 1 ? "item" : "items"}`;
 }
 
-export function CartPanel({ onPreview }: { onPreview: () => void }) {
+export function CartPanel({
+  onPreview,
+  refreshSignal = 0
+}: {
+  onPreview: () => void;
+  refreshSignal?: number;
+}) {
   const [data, setData] = useState<CartView | null>(null);
   const [initialLoading, setInitialLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const [errorState, setErrorState] = useState<CartErrorState>(EMPTY_CART_ERROR);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [failedPatch, setFailedPatch] = useState<{ dish_id: string; targetQty: number } | null>(null);
 
   const mountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
@@ -45,6 +60,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   const pendingQtyRef = useRef<Map<string, number>>(new Map());
   const inFlightGetRef = useRef<Promise<void> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const lastRefreshSignalRef = useRef(refreshSignal);
 
   const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -59,19 +75,21 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
     initialFocusRef: closeRef
   });
 
-  const refresh = useCallback(async (options?: { force?: boolean }) => {
+  const refresh = useCallback(async (options?: { force?: boolean; preserveError?: boolean }) => {
     if (!options?.force && inFlightGetRef.current) {
       return inFlightGetRef.current;
     }
 
-    const requestId = requestTrackerRef.current.startRequest();
+    const requestId = requestTrackerRef.current.startRead();
     const controller = new AbortController();
     abortControllerRef.current?.abort();
     abortControllerRef.current = controller;
 
     if (!hasLoadedRef.current) setInitialLoading(true);
     else setIsRefreshing(true);
-    setError("");
+    if (!options?.preserveError) {
+      setErrorState((prev) => nextCartErrorOnReadStart(prev));
+    }
 
     let task!: Promise<void>;
     task = (async () => {
@@ -83,7 +101,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
         });
         const body: unknown = await response.json();
         if (!mountedRef.current || controller.signal.aborted) return;
-        if (!requestTrackerRef.current.shouldApply(requestId)) return;
+        if (!requestTrackerRef.current.shouldApplyRead(requestId)) return;
 
         if (!response.ok) {
           const detail = body && typeof body === "object" && "error" in body
@@ -93,10 +111,17 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
         if (!isCartView(body)) throw new Error("Cart response had an unexpected shape.");
         hasLoadedRef.current = true;
         setData(body);
+        if (!options?.preserveError) {
+          setErrorState((prev) => nextCartErrorOnReadSuccess(prev));
+        }
       } catch (cause) {
         if (!mountedRef.current || controller.signal.aborted) return;
         if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Could not load your basket.");
+        setErrorState((prev) =>
+          prev.source === "mutation" && prev.message
+            ? prev
+            : { message: cause instanceof Error ? cause.message : "Could not load your basket.", source: "read" }
+        );
       } finally {
         if (inFlightGetRef.current === task) {
           inFlightGetRef.current = null;
@@ -115,17 +140,17 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   useEffect(() => {
     mountedRef.current = true;
     queueMicrotask(() => void refresh());
-    const onFocus = () => void refresh();
+    const onFocus = () => void refresh({ preserveError: true });
     const onCartUpdated = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail;
       if (isCartView(detail)) {
-        const requestId = requestTrackerRef.current.startRequest();
-        if (requestTrackerRef.current.shouldApply(requestId) && mountedRef.current) {
+        const requestId = requestTrackerRef.current.startMutation();
+        if (requestTrackerRef.current.shouldApplyMutation(requestId) && mountedRef.current) {
           hasLoadedRef.current = true;
           setData(detail);
         }
       }
-      void refresh({ force: true });
+      void refresh({ force: true, preserveError: true });
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("twiggy:cart-updated", onCartUpdated);
@@ -137,25 +162,30 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
     };
   }, [refresh]);
 
-  const adjustQuantity = (item: CartItem, delta: number) => {
-    const baseQty = pendingQtyRef.current.get(item.dish_id) ?? item.quantity;
-    const nextQty = Math.max(0, baseQty + delta);
-    pendingQtyRef.current.set(item.dish_id, nextQty);
-    setError("");
+  useEffect(() => {
+    if (refreshSignal === lastRefreshSignalRef.current) return;
+    lastRefreshSignalRef.current = refreshSignal;
+    void refresh({ force: true, preserveError: true });
+  }, [refreshSignal, refresh]);
+
+  const sendQuantityPatch = useCallback((dishId: string, targetQty: number) => {
+    pendingQtyRef.current.set(dishId, targetQty);
+    setErrorState(EMPTY_CART_ERROR);
+    setFailedPatch(null);
 
     void patchQueueRef.current.enqueue(async () => {
-      const targetQty = nextQty;
+      const requestId = requestTrackerRef.current.startMutation();
+      // Cancel any older GET so it cannot race the mutation
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      inFlightGetRef.current = null;
+
       try {
-        const requestId = requestTrackerRef.current.startRequest();
         const response = await fetch("/api/cart", {
           method: "PATCH",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            dish_id: item.dish_id,
-            quantity: targetQty,
-            mode: targetQty < 1 ? "remove" : "set"
-          })
+          body: JSON.stringify(buildCartPatchPayload(dishId, targetQty))
         });
         if (!mountedRef.current) return;
         const body: unknown = await response.json().catch(() => null);
@@ -164,25 +194,46 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
             ? (body as { error?: { message?: string; code?: string } }).error : undefined;
           throw new Error(detail?.message ?? detail?.code ?? `Cart update failed (${response.status}).`);
         }
-        if (isCartView(body) && requestTrackerRef.current.shouldApply(requestId)) {
+        if (isCartView(body) && requestTrackerRef.current.shouldApplyMutation(requestId)) {
           hasLoadedRef.current = true;
           setData(body);
+          setErrorState(EMPTY_CART_ERROR);
+          setFailedPatch(null);
         } else {
           await refresh({ force: true });
         }
       } catch (cause) {
         if (!mountedRef.current) return;
-        pendingQtyRef.current.delete(item.dish_id);
-        setError(cause instanceof Error ? cause.message : "Could not update your basket.");
-        await refresh({ force: true });
+        pendingQtyRef.current.delete(dishId);
+        const message = cause instanceof Error ? cause.message : "Could not update your basket.";
+        setErrorState({ message, source: "mutation" });
+        setFailedPatch({ dish_id: dishId, targetQty });
+        // Reconcile basket silently without erasing the visible mutation failure.
+        await refresh({ force: true, preserveError: true });
       } finally {
-        if (pendingQtyRef.current.get(item.dish_id) === targetQty) {
-          pendingQtyRef.current.delete(item.dish_id);
+        if (pendingQtyRef.current.get(dishId) === targetQty) {
+          pendingQtyRef.current.delete(dishId);
         }
       }
     });
+  }, [refresh]);
+
+  const adjustQuantity = (item: CartItem, delta: number) => {
+    const baseQty = pendingQtyRef.current.get(item.dish_id) ?? item.quantity;
+    const nextQty = Math.max(0, baseQty + delta);
+    sendQuantityPatch(item.dish_id, nextQty);
   };
 
+  const handleRetry = () => {
+    if (failedPatch) {
+      sendQuantityPatch(failedPatch.dish_id, failedPatch.targetQty);
+      return;
+    }
+    setErrorState(EMPTY_CART_ERROR);
+    void refresh({ force: true });
+  };
+
+  const error = errorState.message;
   const cart = data?.cart;
   const itemCount = cart?.items.reduce((count, item) => count + item.quantity, 0) ?? 0;
   const countLabel = formatItemCount(itemCount);
@@ -253,7 +304,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
           ) : error && !cart?.items.length ? (
             <div role="alert" className="rounded-xl bg-[var(--tw-tomato)]/10 p-3 text-sm text-[var(--tw-tomato)]">
               <p>{error}</p>
-              <button type="button" className="mt-2 font-semibold underline" onClick={() => void refresh({ force: true })}>Retry</button>
+              <button type="button" className="mt-2 font-semibold underline" onClick={handleRetry}>Retry</button>
             </div>
           ) : !cart?.items.length ? (
             <div className="grid h-48 place-items-center rounded-2xl border border-dashed border-[var(--tw-line)] p-5 text-center">
@@ -266,9 +317,12 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
           ) : (
             <>
               {error && (
-                <div role="alert" className="flex items-center justify-between gap-2 rounded-xl bg-[var(--tw-tomato)]/10 p-2.5 text-xs text-[var(--tw-tomato)]">
+                <div role="alert" data-testid="cart-error-banner" className="flex items-center justify-between gap-2 rounded-xl border border-[var(--tw-tomato)]/20 bg-[var(--tw-tomato)]/10 p-2.5 text-xs text-[var(--tw-tomato)]">
                   <span>{error}</span>
-                  <button type="button" className="shrink-0 font-semibold underline" onClick={() => void refresh({ force: true })}>Retry</button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button type="button" className="font-semibold underline" onClick={handleRetry}>Retry</button>
+                    <button type="button" aria-label="Dismiss cart error" className="px-1 font-bold" onClick={() => { setErrorState(EMPTY_CART_ERROR); setFailedPatch(null); }}>×</button>
+                  </div>
                 </div>
               )}
               {cart.restaurant && <div className="text-xs font-semibold text-[var(--tw-muted)]">{cart.restaurant.name} · {cart.restaurant.cuisine}</div>}

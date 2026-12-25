@@ -447,6 +447,25 @@ function ChatWorkspace({
         </div>
 
         <form onSubmit={submit} className="tw-chat-composer border-t border-[var(--tw-line)] bg-white/70 p-4 sm:p-5">
+          <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Quick discovery filters">
+            {[
+              { label: "Veg", prompt: "Show me vegetarian options under ₹350." },
+              { label: "Jain", prompt: "Show me Jain-friendly dishes nearby." },
+              { label: "Under ₹300", prompt: "Find satisfying meals under ₹300." },
+              { label: "Spicy", prompt: "Find something spicy for dinner." },
+              { label: "Quick", prompt: "Find the fastest options under 25 minutes." }
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                disabled={busy}
+                onClick={() => void sendPrompt(chip.prompt)}
+                className="shrink-0 rounded-full border border-[var(--tw-line)] bg-[var(--tw-cream)] px-3 py-1 text-[11px] font-semibold text-[var(--tw-cocoa)] transition-colors hover:border-[var(--tw-action)] hover:text-[var(--tw-espresso)] disabled:opacity-50"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-end gap-2 rounded-[20px] border border-[var(--tw-line)] bg-white p-2 focus-within:border-[var(--tw-action)]">
             <textarea aria-label="Ask Genie what to eat" value={input} onChange={(event) => setInput(event.target.value)} rows={1} placeholder="Tell Genie what you're craving…" className="max-h-32 min-h-12 flex-1 resize-y bg-transparent px-3 py-3 text-sm outline-none" onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
@@ -465,7 +484,7 @@ function ChatWorkspace({
       </section>
 
       <div className="xl:sticky xl:top-5 xl:h-[calc(100vh-40px)]">
-        <CartPanel key={refreshKey} onPreview={onPreview} />
+        <CartPanel refreshSignal={refreshKey} onPreview={onPreview} />
       </div>
     </div>
   );
