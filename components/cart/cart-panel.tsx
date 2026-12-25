@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "../ui/button";
 import { ConstraintChip } from "../ui/constraint-chip";
+import { useModalDrawer } from "../ui/use-modal-drawer";
+import { createCartResponseTracker, createSerialQueue } from "./cart-sync";
 
 export type CartItem = {
   dish_id: string; name: string; quantity: number; unit_price: number;
@@ -35,93 +37,150 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const mountedRef = useRef(true);
   const hasLoadedRef = useRef(false);
+  const requestTrackerRef = useRef(createCartResponseTracker());
+  const patchQueueRef = useRef(createSerialQueue());
+  const pendingQtyRef = useRef<Map<string, number>>(new Map());
+  const inFlightGetRef = useRef<Promise<void> | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const wasOpenRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
-  const refresh = useCallback(async () => {
+  useModalDrawer({
+    open: mobileOpen,
+    onClose: () => setMobileOpen(false),
+    containerRef: panelRef,
+    triggerRef,
+    initialFocusRef: closeRef
+  });
+
+  const refresh = useCallback(async (options?: { force?: boolean }) => {
+    if (!options?.force && inFlightGetRef.current) {
+      return inFlightGetRef.current;
+    }
+
+    const requestId = requestTrackerRef.current.startRequest();
+    const controller = new AbortController();
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = controller;
+
     if (!hasLoadedRef.current) setInitialLoading(true);
     else setIsRefreshing(true);
     setError("");
-    try {
-      const response = await fetch("/api/cart", { cache: "no-store", credentials: "same-origin" });
-      const body: unknown = await response.json();
-      if (!response.ok) {
-        const detail = body && typeof body === "object" && "error" in body
-          ? (body as { error?: { message?: string; code?: string } }).error : undefined;
-        throw new Error(detail?.message ?? detail?.code ?? `Cart request failed (${response.status}).`);
+
+    let task!: Promise<void>;
+    task = (async () => {
+      try {
+        const response = await fetch("/api/cart", {
+          cache: "no-store",
+          credentials: "same-origin",
+          signal: controller.signal
+        });
+        const body: unknown = await response.json();
+        if (!mountedRef.current || controller.signal.aborted) return;
+        if (!requestTrackerRef.current.shouldApply(requestId)) return;
+
+        if (!response.ok) {
+          const detail = body && typeof body === "object" && "error" in body
+            ? (body as { error?: { message?: string; code?: string } }).error : undefined;
+          throw new Error(detail?.message ?? detail?.code ?? `Cart request failed (${response.status}).`);
+        }
+        if (!isCartView(body)) throw new Error("Cart response had an unexpected shape.");
+        hasLoadedRef.current = true;
+        setData(body);
+      } catch (cause) {
+        if (!mountedRef.current || controller.signal.aborted) return;
+        if (cause instanceof Error && cause.name === "AbortError") return;
+        setError(cause instanceof Error ? cause.message : "Could not load your basket.");
+      } finally {
+        if (inFlightGetRef.current === task) {
+          inFlightGetRef.current = null;
+        }
+        if (mountedRef.current && !controller.signal.aborted) {
+          setInitialLoading(false);
+          setIsRefreshing(false);
+        }
       }
-      if (!isCartView(body)) throw new Error("Cart response had an unexpected shape.");
-      hasLoadedRef.current = true;
-      setData(body);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load your basket.");
-    } finally {
-      setInitialLoading(false);
-      setIsRefreshing(false);
-    }
+    })();
+
+    inFlightGetRef.current = task;
+    return task;
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     queueMicrotask(() => void refresh());
     const onFocus = () => void refresh();
     const onCartUpdated = (event: Event) => {
       const detail = (event as CustomEvent<unknown>).detail;
       if (isCartView(detail)) {
-        hasLoadedRef.current = true;
-        setData(detail);
+        const requestId = requestTrackerRef.current.startRequest();
+        if (requestTrackerRef.current.shouldApply(requestId) && mountedRef.current) {
+          hasLoadedRef.current = true;
+          setData(detail);
+        }
       }
-      void refresh();
+      void refresh({ force: true });
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("twiggy:cart-updated", onCartUpdated);
     return () => {
+      mountedRef.current = false;
+      abortControllerRef.current?.abort();
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("twiggy:cart-updated", onCartUpdated);
     };
   }, [refresh]);
 
-  useEffect(() => {
-    if (!mobileOpen) {
-      if (wasOpenRef.current) {
-        triggerRef.current?.focus();
-        wasOpenRef.current = false;
-      }
-      return;
-    }
-    wasOpenRef.current = true;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const raf = window.requestAnimationFrame(() => closeRef.current?.focus());
+  const adjustQuantity = (item: CartItem, delta: number) => {
+    const baseQty = pendingQtyRef.current.get(item.dish_id) ?? item.quantity;
+    const nextQty = Math.max(0, baseQty + delta);
+    pendingQtyRef.current.set(item.dish_id, nextQty);
+    setError("");
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setMobileOpen(false);
+    void patchQueueRef.current.enqueue(async () => {
+      const targetQty = nextQty;
+      try {
+        const requestId = requestTrackerRef.current.startRequest();
+        const response = await fetch("/api/cart", {
+          method: "PATCH",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dish_id: item.dish_id,
+            quantity: targetQty,
+            mode: targetQty < 1 ? "remove" : "set"
+          })
+        });
+        if (!mountedRef.current) return;
+        const body: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const detail = body && typeof body === "object" && "error" in body
+            ? (body as { error?: { message?: string; code?: string } }).error : undefined;
+          throw new Error(detail?.message ?? detail?.code ?? `Cart update failed (${response.status}).`);
+        }
+        if (isCartView(body) && requestTrackerRef.current.shouldApply(requestId)) {
+          hasLoadedRef.current = true;
+          setData(body);
+        } else {
+          await refresh({ force: true });
+        }
+      } catch (cause) {
+        if (!mountedRef.current) return;
+        pendingQtyRef.current.delete(item.dish_id);
+        setError(cause instanceof Error ? cause.message : "Could not update your basket.");
+        await refresh({ force: true });
+      } finally {
+        if (pendingQtyRef.current.get(item.dish_id) === targetQty) {
+          pendingQtyRef.current.delete(item.dish_id);
+        }
       }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(raf);
-      window.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [mobileOpen]);
-
-  const updateQuantity = async (item: CartItem, quantity: number) => {
-    try {
-      const response = await fetch("/api/cart", {
-        method: "PATCH", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dish_id: item.dish_id, quantity, mode: quantity < 1 ? "remove" : "set" })
-      });
-      if (!response.ok) throw new Error(`Cart update failed (${response.status}).`);
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update your basket.");
-    }
+    });
   };
 
   const cart = data?.cart;
@@ -148,6 +207,8 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
       {mobileOpen && (
         <button
           type="button"
+          tabIndex={-1}
+          data-modal-backdrop="true"
           className="tw-mobile-cart-overlay xl:hidden"
           aria-label="Close basket"
           onClick={() => setMobileOpen(false)}
@@ -155,6 +216,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
       )}
 
       <aside
+        ref={panelRef}
         id="tw-basket-panel"
         role={mobileOpen ? "dialog" : undefined}
         aria-modal={mobileOpen ? "true" : undefined}
@@ -191,7 +253,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
           ) : error && !cart?.items.length ? (
             <div role="alert" className="rounded-xl bg-[var(--tw-tomato)]/10 p-3 text-sm text-[var(--tw-tomato)]">
               <p>{error}</p>
-              <button type="button" className="mt-2 font-semibold underline" onClick={() => void refresh()}>Retry</button>
+              <button type="button" className="mt-2 font-semibold underline" onClick={() => void refresh({ force: true })}>Retry</button>
             </div>
           ) : !cart?.items.length ? (
             <div className="grid h-48 place-items-center rounded-2xl border border-dashed border-[var(--tw-line)] p-5 text-center">
@@ -206,7 +268,7 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
               {error && (
                 <div role="alert" className="flex items-center justify-between gap-2 rounded-xl bg-[var(--tw-tomato)]/10 p-2.5 text-xs text-[var(--tw-tomato)]">
                   <span>{error}</span>
-                  <button type="button" className="shrink-0 font-semibold underline" onClick={() => void refresh()}>Retry</button>
+                  <button type="button" className="shrink-0 font-semibold underline" onClick={() => void refresh({ force: true })}>Retry</button>
                 </div>
               )}
               {cart.restaurant && <div className="text-xs font-semibold text-[var(--tw-muted)]">{cart.restaurant.name} · {cart.restaurant.cuisine}</div>}
@@ -224,9 +286,9 @@ export function CartPanel({ onPreview }: { onPreview: () => void }) {
                       <p className="mt-1 text-xs text-[var(--tw-muted)]">₹{item.unit_price} each</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <button type="button" aria-label={`Decrease ${item.name}`} onClick={() => void updateQuantity(item, item.quantity - 1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">−</button>
+                      <button type="button" aria-label={`Decrease ${item.name}`} onClick={() => adjustQuantity(item, -1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">−</button>
                       <span className="w-4 text-center text-xs font-bold tabular-nums">{item.quantity}</span>
-                      <button type="button" aria-label={`Increase ${item.name}`} onClick={() => void updateQuantity(item, item.quantity + 1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">+</button>
+                      <button type="button" aria-label={`Increase ${item.name}`} onClick={() => adjustQuantity(item, 1)} className="tw-stepper-button grid h-11 w-11 place-items-center rounded-full bg-white text-sm">+</button>
                     </div>
                   </motion.div>
                 ))}
