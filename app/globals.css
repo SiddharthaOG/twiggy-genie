@@ -163,6 +163,17 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   0%, 100% { opacity: .12; transform: translateY(8px) scaleY(.78) rotate(-5deg); }
   48% { opacity: .52; transform: translateY(-6px) scaleY(1.08) rotate(8deg); }
 }
+@keyframes tw-mark-breathe {
+  0%, 100% { opacity: .65; transform: translateY(0.5px); }
+  50% { opacity: 1; transform: translateY(-1px); }
+}
+@keyframes tw-orb-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(14px, -18px, 0) scale(1.04); }
+}
+.tw-mark-steam { transform-origin: center; animation: tw-mark-breathe 3.6s ease-in-out infinite; }
+.tw-ambient-orb { animation: tw-orb-drift 18s ease-in-out infinite; }
+.tw-ambient-orb-delayed { animation-delay: -9s; }
 
 /* Interactive controls — Framer Motion owns Button hover/tap transforms */
 .tw-button { transform-origin: center; box-shadow: 0 5px 14px rgba(31,23,18,.04); }

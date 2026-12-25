@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter } from "next/font/google";
+import { AmbientBackdrop } from "@/components/ui/ambient-backdrop";
+import { BrandPreloader } from "@/components/ui/brand-preloader";
+import { CustomCursor } from "@/components/ui/custom-cursor";
 import "./globals.css";
 
 const uiFont = Inter({
@@ -22,7 +25,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${uiFont.variable} ${displayFont.variable}`}>{children}</body>
+      <body className={`${uiFont.variable} ${displayFont.variable}`}>
+        <AmbientBackdrop />
+        <BrandPreloader />
+        <CustomCursor />
+        {children}
+      </body>
     </html>
   );
 }
