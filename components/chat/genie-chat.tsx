@@ -13,6 +13,7 @@ import { ChatMessage } from "./chat-message";
 import { PlacedOrderCard, type OrderSnapshot } from "@/components/orders/placed-order-card";
 import { LanguageSelector } from "@/components/chat/language-selector";
 import { requestOrderConfirmation } from "@/components/chat/confirm-order";
+import { DiscoveryPanel } from "@/components/discovery/discovery-panel";
 
 type Conversation = {
   id: string;
@@ -275,6 +276,7 @@ function ChatWorkspace({
   );
   const { messages, sendMessage, status, error: chatError, stop, regenerate } = useChat({ transport, messages: initialMessages });
   const [input, setInput] = useState("");
+  const [workspaceTab, setWorkspaceTab] = useState<"concierge" | "discover">("concierge");
   const processedCartParts = useRef(new Set<string>());
   const feedRef = useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -349,9 +351,19 @@ function ChatWorkspace({
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]" aria-hidden="true">✳</span>
             <div><h2 className="display-font text-2xl">Genie</h2><p className="text-[11px] text-[var(--tw-muted)]">Your personal food concierge</p></div>
           </div>
-          <div className="tw-header-controls flex flex-wrap items-center justify-end gap-2"><LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip></div>
+          <div className="tw-header-controls flex flex-wrap items-center justify-end gap-2">
+            <div className="inline-flex rounded-full border border-[var(--tw-line)] bg-[var(--tw-cream)] p-1" role="group" aria-label="Genie workspace">
+              <button type="button" aria-pressed={workspaceTab === "concierge"} onClick={() => setWorkspaceTab("concierge")} className={`min-h-9 rounded-full px-3 text-[11px] font-bold transition-colors ${workspaceTab === "concierge" ? "bg-[var(--tw-espresso)] text-[var(--tw-paper)] shadow-sm" : "text-[var(--tw-muted)] hover:text-[var(--tw-espresso)]"}`}>Concierge</button>
+              <button type="button" aria-pressed={workspaceTab === "discover"} onClick={() => setWorkspaceTab("discover")} className={`min-h-9 rounded-full px-3 text-[11px] font-bold transition-colors ${workspaceTab === "discover" ? "bg-[var(--tw-espresso)] text-[var(--tw-paper)] shadow-sm" : "text-[var(--tw-muted)] hover:text-[var(--tw-espresso)]"}`}>Browse kitchens</button>
+            </div>
+            <LanguageSelector /><ConstraintChip tone="green">Rules active</ConstraintChip><ConstraintChip>Live tools</ConstraintChip>
+          </div>
         </div>
 
+        {workspaceTab === "discover" ? (
+          <DiscoveryPanel />
+        ) : (
+        <>
         <div
           ref={feedRef}
           onScroll={(event) => {
@@ -481,6 +493,8 @@ function ChatWorkspace({
           </div>
           <p className="mt-2 text-center text-[10px] text-[var(--tw-muted)]">Genie checks every dish against your saved food rules. You approve every order.</p>
         </form>
+        </>
+        )}
       </section>
 
       <div className="xl:sticky xl:top-5 xl:h-[calc(100vh-40px)]">

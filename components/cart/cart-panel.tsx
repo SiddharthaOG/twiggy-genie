@@ -358,8 +358,9 @@ export function CartPanel({
         </div>
 
         <div className="border-t border-[var(--tw-line)] bg-white/65 p-5">
-          <div className="mb-3 flex items-center justify-between text-sm"><span className="text-[var(--tw-muted)]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
-          <div className="mb-4 flex items-center justify-between"><span className="text-sm text-[var(--tw-muted)]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
+          <div className="mb-2 flex items-center justify-between text-sm"><span className="text-[var(--tw-muted)]">Subtotal</span><strong className="tabular-nums">₹{cart?.subtotal ?? 0}</strong></div>
+          <div className="mb-3 flex items-center justify-between text-xs"><span className="text-[var(--tw-muted)]">Delivery fee</span><strong className="tabular-nums">₹{cart?.delivery_fee ?? 0}</strong></div>
+          <div className="mb-4 flex items-center justify-between border-t border-[var(--tw-line)] pt-3"><span className="text-sm text-[var(--tw-muted)]">Total</span><strong className="display-font text-[28px] tabular-nums">₹{cart?.total ?? 0}</strong></div>
           <Button className="w-full" tone="accent" disabled={initialLoading || Boolean(error && !cart?.items.length) || !cart?.items.length || !data?.is_orderable} onClick={() => { onPreview(); setMobileOpen(false); }}>
             Preview order <span aria-hidden="true">→</span>
           </Button>
