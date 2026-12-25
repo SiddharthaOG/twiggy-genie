@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { orderStatusToneClass } from "@/components/orders/placed-order-card";
+import { INITIAL_CANCEL_STATE, reduceCancelState } from "@/components/orders/cancel-state";
 
 type Detail = {
   order_id: string;
@@ -21,7 +22,7 @@ export function OrderDetail({ id }: { id: string }) {
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelState, setCancelState] = useState(INITIAL_CANCEL_STATE);
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/orders/" + id, { cache: "no-store" });
@@ -47,16 +48,19 @@ export function OrderDetail({ id }: { id: string }) {
 
   async function cancel() {
     if (busy || !data?.can_cancel) return;
+    setCancelState((prev) => reduceCancelState(prev, { type: "SUBMIT" }, data.can_cancel));
     setBusy(true);
     setError("");
     try {
       const response = await fetch("/api/orders/" + id, { method: "DELETE" });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? "Could not cancel order.");
-      setConfirmingCancel(false);
+      setCancelState((prev) => reduceCancelState(prev, { type: "SUCCESS" }, data.can_cancel));
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not cancel order.");
+      const message = cause instanceof Error ? cause.message : "Could not cancel order.";
+      setCancelState((prev) => reduceCancelState(prev, { type: "FAIL", message }, data.can_cancel));
+      setError(message);
     } finally {
       setBusy(false);
     }
@@ -123,8 +127,8 @@ export function OrderDetail({ id }: { id: string }) {
         </div>
         <p className="mt-4 text-sm leading-6">Order updates refresh automatically while this page is open.</p>
         {data.can_cancel ? (
-          !confirmingCancel ? (
-            <Button data-testid="cancel-order" tone="outline" className="mt-5 w-full" disabled={busy} onClick={() => setConfirmingCancel(true)}>
+          !cancelState.confirming ? (
+            <Button data-testid="cancel-order" tone="outline" className="mt-5 w-full" disabled={busy} onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "REQUEST_CONFIRM" }, data.can_cancel))}>
               Cancel?
             </Button>
           ) : (
@@ -138,7 +142,7 @@ export function OrderDetail({ id }: { id: string }) {
               >
                 {busy ? "Cancelling…" : "Yes, cancel"}
               </Button>
-              <Button data-testid="abort-cancel-order" tone="outline" className="w-full" disabled={busy} onClick={() => setConfirmingCancel(false)}>
+              <Button data-testid="abort-cancel-order" tone="outline" className="w-full" disabled={busy} onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "ABORT" }, data.can_cancel))}>
                 Keep order
               </Button>
             </div>

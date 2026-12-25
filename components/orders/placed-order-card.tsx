@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { INITIAL_CANCEL_STATE, reduceCancelState } from "@/components/orders/cancel-state";
 
 export type OrderSnapshot = {
   order_id: string;
@@ -30,7 +31,7 @@ export function orderStatusToneClass(status: string): string {
 export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
   const [data, setData] = useState(order);
   const [busy, setBusy] = useState<"track" | "cancel" | null>(null);
-  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [cancelState, setCancelState] = useState(INITIAL_CANCEL_STATE);
   const [error, setError] = useState("");
 
   async function loadLatest() {
@@ -55,16 +56,19 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
 
   async function cancel() {
     if (busy !== null || !data.can_cancel) return;
+    setCancelState((prev) => reduceCancelState(prev, { type: "SUBMIT" }, data.can_cancel));
     setBusy("cancel");
     setError("");
     try {
       const response = await fetch("/api/orders/" + data.order_id, { method: "DELETE" });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? "Could not cancel this order.");
-      setConfirmingCancel(false);
+      setCancelState((prev) => reduceCancelState(prev, { type: "SUCCESS" }, data.can_cancel));
       await loadLatest();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not cancel this order.");
+      const message = cause instanceof Error ? cause.message : "Could not cancel this order.";
+      setCancelState((prev) => reduceCancelState(prev, { type: "FAIL", message }, data.can_cancel));
+      setError(message);
     } finally {
       setBusy(null);
     }
@@ -116,11 +120,11 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
           {busy === "track" ? "Refreshing…" : "Track order →"}
         </Button>
 
-        {!confirmingCancel ? (
+        {!cancelState.confirming ? (
           <Button
             data-testid="cancel-order"
             tone="outline"
-            onClick={() => setConfirmingCancel(true)}
+            onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "REQUEST_CONFIRM" }, data.can_cancel))}
             disabled={busy !== null || !data.can_cancel}
           >
             Cancel?
@@ -139,7 +143,7 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
             <Button
               data-testid="abort-cancel-order"
               tone="outline"
-              onClick={() => setConfirmingCancel(false)}
+              onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "ABORT" }, data.can_cancel))}
               disabled={busy !== null}
             >
               Keep order
