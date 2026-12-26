@@ -13,8 +13,10 @@ export function resolveInternalMcpTarget(env: NodeJS.ProcessEnv = process.env): 
   appUrl: string;
   url: string;
   isVercelPreview: boolean;
+  isVercelDeployment: boolean;
 } {
   const isVercelPreview = env.VERCEL_ENV === "preview" && Boolean(env.VERCEL_URL);
+  const isVercelDeployment = Boolean(env.VERCEL_ENV && env.VERCEL_URL);
   const appUrl = isVercelPreview
     ? `https://${env.VERCEL_URL}`
     : (env.APP_URL ?? (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : undefined));
@@ -24,7 +26,8 @@ export function resolveInternalMcpTarget(env: NodeJS.ProcessEnv = process.env): 
   return {
     appUrl,
     url: new URL("/mcp", appUrl).toString(),
-    isVercelPreview
+    isVercelPreview,
+    isVercelDeployment
   };
 }
 
@@ -35,12 +38,12 @@ export function buildInternalMcpHeaders(
   const headers: Record<string, string> = {
     Authorization: "Bearer " + token
   };
-  const { isVercelPreview } = resolveInternalMcpTarget(env);
-  if (isVercelPreview) {
+  const { isVercelDeployment } = resolveInternalMcpTarget(env);
+  if (isVercelDeployment) {
     const bypassSecret = env.VERCEL_AUTOMATION_BYPASS_SECRET;
     if (!bypassSecret) {
       throw new McpClientConfigError(
-        "VERCEL_AUTOMATION_BYPASS_SECRET is required for internal Preview MCP requests."
+        "VERCEL_AUTOMATION_BYPASS_SECRET is required for internal Vercel MCP requests."
       );
     }
     headers["x-vercel-protection-bypass"] = bypassSecret;
