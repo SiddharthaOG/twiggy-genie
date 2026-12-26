@@ -51,6 +51,8 @@ type ConversationResponse = {
   state: "IDLE" | "AWAITING_CONFIRMATION" | "AWAITING_HIGH_VALUE";
   pendingAcknowledgements: string[];
   askedClarification: boolean;
+  clarificationType?: "budget" | "eta" | "cuisine_dish" | "dietary_preference" | "other" | null;
+  clarificationContext?: { type: string; prompt?: string; askedAt?: string } | null;
 };
 type EvalResult = {
   intent_id: string;

@@ -8,12 +8,22 @@ import { buildLanguageInstruction, NAMED_DISH_ALLERGEN_CHOICE_POLICY } from "@/s
 import { getDb } from "@/src/server/db/client";
 import { wrapToolExecutors } from "@/src/server/chat/guarded-tool-set";
 import { confirmations, conversations, messages, orders, profiles, type EffectiveConstraints } from "@/src/server/db/schema";
-import { createGenieMcpClient } from "@/src/server/chat/mcp-client";
+import { createGenieMcpClient, McpClientConfigError } from "@/src/server/chat/mcp-client";
 import { isShortAffirmative, isShortNegative, parseChatConstraints } from "@/src/server/chat/constraint-parser";
 import { consumeChatRateLimit } from "@/src/server/chat/rate-limit";
-import { normalizeAllergens } from "@/src/server/db/dataset-map";
 import { viewCart } from "@/src/server/domain/cart";
 import { withDbConnectionRetry } from "@/src/server/db/retry";
+import {
+  combineConversationConstraints,
+  extractRequestConstraints,
+  injectConstraints,
+  requestConstraintsForFollowUp
+} from "@/src/server/chat/request-constraints";
+import {
+  classifyClarificationMessage,
+  resolvePendingClarification,
+  shouldAcceptBudgetRefinement
+} from "@/src/server/chat/clarification-state";
 import {
   buildAcknowledgementWarning,
   buildGuardrailErrorMessage,
@@ -61,64 +71,6 @@ function lastUserText(message: unknown): string {
     return value.parts.filter(part => part.type === "text").map(part => part.text ?? "").join("\n");
   }
   return typeof value.content === "string" ? value.content : "";
-}
-
-function combineConversationConstraints(
-  profile: { diet: string; allergens: string[] },
-  previous: EffectiveConstraints,
-  current: EffectiveConstraints
-): EffectiveConstraints {
-  const rank: Record<string, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
-  const diets = [profile.diet, previous.diet, current.diet].filter((item): item is string => Boolean(item));
-  const diet = diets.sort((a, b) => (rank[b] ?? 0) - (rank[a] ?? 0))[0];
-  return {
-    diet: diet as EffectiveConstraints["diet"],
-    exclude_allergens: normalizeAllergens([
-      ...profile.allergens,
-      ...(previous.exclude_allergens ?? []),
-      ...(current.exclude_allergens ?? [])
-    ]),
-    ...((current.max_total !== undefined || previous.max_total !== undefined)
-      ? { max_total: current.max_total !== undefined && previous.max_total !== undefined
-        ? Math.min(current.max_total, previous.max_total) : current.max_total ?? previous.max_total }
-      : {}),
-    ...((current.max_eta_minutes !== undefined || previous.max_eta_minutes !== undefined)
-      ? { max_eta_minutes: current.max_eta_minutes !== undefined && previous.max_eta_minutes !== undefined
-        ? Math.min(current.max_eta_minutes, previous.max_eta_minutes) : current.max_eta_minutes ?? previous.max_eta_minutes }
-      : {})
-  };
-}
-
-function injectConstraints(
-  source: ToolSet,
-  constraints: EffectiveConstraints
-): ToolSet {
-  const protectedTools = new Set(["search_restaurants", "get_menu", "add_to_cart", "preview_order"]);
-  return Object.fromEntries(Object.entries(source).map(([name, definition]) => {
-    if (!protectedTools.has(name) || !definition || typeof definition !== "object") {
-      return [name, definition];
-    }
-    const tool = definition as {
-      execute?: (args: Record<string, unknown>, options?: unknown) => Promise<unknown>;
-      [key: string]: unknown;
-    };
-    if (typeof tool.execute !== "function") return [name, definition];
-    const originalExecute = tool.execute;
-    return [name, {
-      ...tool,
-      execute: (args: Record<string, unknown>, options?: unknown) => originalExecute({
-        ...args,
-        constraints: {
-          ...(args.constraints && typeof args.constraints === "object"
-            ? args.constraints as Record<string, unknown> : {}),
-          diet: constraints.diet,
-          exclude_allergens: constraints.exclude_allergens,
-          ...(constraints.max_total !== undefined ? { max_total: constraints.max_total } : {}),
-          ...(constraints.max_eta_minutes !== undefined ? { max_eta_minutes: constraints.max_eta_minutes } : {})
-        }
-      }, options)
-    }];
-  })) as ToolSet;
 }
 
 type McpToolPayload = {
@@ -231,6 +183,9 @@ export async function POST(request: Request) {
       pendingCartHash: null,
       pendingRequiresHighValue: false,
       pendingAcknowledgements: [],
+      askedClarification: false,
+      clarificationType: null,
+      clarificationContext: null,
       constraints: { diet: profile.diet, exclude_allergens: profile.allergens },
       updatedAt: new Date()
     }).where(eq(conversations.id, conversation.id));
@@ -317,17 +272,23 @@ export async function POST(request: Request) {
     }).where(eq(conversations.id, conversation.id));
   }
 
-  const currentConstraints = parseChatConstraints(userText);
+  const pendingClarification = resolvePendingClarification(conversation);
+  const parsedConstraints = parseChatConstraints(userText, {
+    afterBudgetClarification: shouldAcceptBudgetRefinement(pendingClarification)
+  });
+  const requestConstraints = requestConstraintsForFollowUp(pendingClarification, extractRequestConstraints(parsedConstraints));
   const effectiveConstraints = combineConversationConstraints(
     profile,
     conversation.constraints as EffectiveConstraints,
-    currentConstraints
+    parsedConstraints,
+    { clarification: pendingClarification }
   );
-  const previousClarification = conversation.askedClarification;
 
   await getDb().update(conversations).set({
     constraints: effectiveConstraints,
     askedClarification: false,
+    clarificationType: null,
+    clarificationContext: null,
     updatedAt: new Date()
   }).where(eq(conversations.id, conversation.id));
 
@@ -345,13 +306,13 @@ export async function POST(request: Request) {
     const configuredLlm = createChatModel();
     const connection = await createGenieMcpClient(user.id, conversation.id);
     client = connection.client;
-    const tools = injectConstraints(connection.tools as ToolSet, effectiveConstraints);
+    const tools = injectConstraints(connection.tools as ToolSet, effectiveConstraints, requestConstraints);
 
     const system = [
       "You are Genie. City " + profile.city + "; hard diet " + profile.diet + "; allergens " + (profile.allergens.join(", ") || "none declared") + "; default budget ?" + profile.defaultBudget + " is guidance, not a cap.",
       "Cart: " + JSON.stringify({ restaurant_id: activeCart.cart.restaurant_id, items: activeCart.cart.items.map(item => [item.dish_id, item.quantity]), total: activeCart.cart.total }) + ".",
       "Search the profile city. Use compatible menu_preview dish IDs directly with add_to_cart; call get_menu only if absent or full menu requested. add_to_cart rechecks policy.",
-      "Search intent rules: query is ONLY for a concrete dish name, restaurant name, or specific named ingredient. For broad requests such as spicy vegetarian food under ₹300, omit query; do not turn the entire sentence into query. Use spice_preference=spicy or mild to RANK menu previews, never to exclude dishes. cuisine is ONLY a cuisine the user explicitly asked for; never pass spicy, vegetarian, Jain, peanuts, budget, city, or delivery speed as cuisine. Use max_dish_price for a stated per-dish ceiling. The parsed constraints.max_total is the order-total ceiling. Never invent a cuisine or unsupported tool field.",
+      "Search intent rules: query is ONLY for a concrete dish name, restaurant name, or specific named ingredient. For broad requests such as spicy vegetarian food under ₹300, omit query; do not turn the entire sentence into query. spice_preference=spicy filters for restaurants with at least one compatible spicy dish (spice_level >= 2) and ranks those dishes first; mild ranks milder dishes first. Leave open_now unset (default includes closed restaurants in discovery) unless the user explicitly asks for currently open restaurants. cuisine is ONLY a cuisine the user explicitly asked for; never pass spicy, vegetarian, Jain, peanuts, budget, city, or delivery speed as cuisine. Use max_dish_price for a stated per-dish ceiling. The parsed constraints.max_total is the order-total ceiling. Never invent a cuisine or unsupported tool field. When search returns count=0, use empty_reason (NO_MATCHING_DISHES, ALL_MATCHING_CLOSED, ETA_CONSTRAINT, SEARCH_CONSTRAINTS) accurately; never claim no dishes exist if restaurants are closed or tool/provider failed.",
       "Server enforces city, diet, allergens, price, availability and confirmation. Never claim unverified success, ask to relax restrictions or bypass them; offer safe alternatives.",
       "Never expose or request bearer tokens. place_order is unavailable. preview_order is mandatory; wait for explicit approval. Pending short affirmatives are intercepted server-side; mixed replies/edits are never approval.",
       NAMED_DISH_ALLERGEN_CHOICE_POLICY,
@@ -368,6 +329,7 @@ export async function POST(request: Request) {
       originalMessages: parsed.data.messages as UIMessage[],
       execute: async ({ writer }) => {
         let firstModelOutput = false;
+        let confirmationPendingThisTurn = false;
         const requestStartedAt = performance.now();
         const toolTimingEvents: Array<{
           toolName: string;
@@ -420,6 +382,7 @@ export async function POST(request: Request) {
                 eq(confirmations.userId, user.id)
               )).limit(1);
               if (confirmation) {
+                confirmationPendingThisTurn = true;
                 await getDb().update(conversations).set({
                   state: pendingState,
                   pendingConfirmationId: confirmationId,
@@ -427,6 +390,8 @@ export async function POST(request: Request) {
                   pendingRequiresHighValue: pendingState === "AWAITING_HIGH_VALUE",
                   pendingAcknowledgements: acknowledgements,
                   askedClarification: false,
+                  clarificationType: null,
+                  clarificationContext: null,
                   updatedAt: new Date()
                 }).where(and(
                   eq(conversations.id, conversation.id),
@@ -608,9 +573,14 @@ export async function POST(request: Request) {
                   : typeof outputTokenDetails.reasoning === "number" ? outputTokenDetails.reasoning : null
               }));
               emitLatency("completed", usage);
-              const askedClarification = /\?\s*$/.test(text.trim());
+              const nextClarification = classifyClarificationMessage(text, {
+                hasPendingConfirmation: confirmationPendingThisTurn || guarded.isHandled(),
+                requestConstraints
+              });
               await getDb().update(conversations).set({
-                askedClarification,
+                askedClarification: nextClarification !== null,
+                clarificationType: nextClarification?.type ?? null,
+                clarificationContext: nextClarification,
                 updatedAt: new Date()
               }).where(eq(conversations.id, conversation.id)).catch(() => undefined);
 
@@ -711,6 +681,12 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     await client?.close().catch(() => undefined);
+    if (error instanceof McpClientConfigError) {
+      console.error("Genie MCP preview configuration failed:", error.code);
+      return NextResponse.json({
+        error: { code: error.code, message: error.message }
+      }, { status: 503 });
+    }
     const details = classifyLlmError(error);
     const configurationError = error instanceof Error
       && /GROQ_API_KEY|GEMINI_API_KEY|LLM_PROVIDER|LLM_FALLBACK_PROVIDER/.test(error.message);
