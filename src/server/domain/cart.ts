@@ -4,6 +4,7 @@ import { carts,cartItems,conversations,dishes,restaurants,type EffectiveConstrai
 import { loadProfile } from "./user-context";
 import { assertDishAllowed,DomainError,mergeConstraints } from "./policy";
 import { restaurantIsOpenNow,type VegType } from "../db/dataset-map";
+import type { RequestConstraints } from "../chat/request-constraints";
 
 const safeName=(value:string)=>value.replace(/[\u0000-\u001f\u007f]/g,"").slice(0,80);
 
@@ -42,6 +43,7 @@ export async function viewCart(userId:string){
 export type AddToCartInput={
  dish_id:string;quantity?:number;mode?:"add"|"set"|"remove"|"replace";
  replace_dish_id?:string|null;replace_cart?:boolean;constraints?:EffectiveConstraints;
+ request_constraints?:RequestConstraints;
 };
 
 export async function addToCart(userId:string,input:AddToCartInput,conversationId:string|null=null){
@@ -67,7 +69,10 @@ export async function addToCart(userId:string,input:AddToCartInput,conversationI
    throw new DomainError("RESTAURANT_CLOSED","This restaurant is not accepting orders right now.",{restaurantName:safeName(restaurant.name)});
   }
   const effective=mergeConstraints(profile,cart?.constraints as EffectiveConstraints|undefined,input.constraints);
-  if(mode!=="remove")assertDishAllowed({name:safeName(dish.name),vegType:dish.vegType as VegType,jainFriendly:dish.jainFriendly,allergens:dish.allergens},effective);
+  const effectiveMaxTotal=input.request_constraints?.max_total!==undefined&&effective.max_total!==undefined
+   ?Math.min(input.request_constraints.max_total,effective.max_total)
+   :input.request_constraints?.max_total??effective.max_total;
+  if(mode!=="remove")assertDishAllowed({name:safeName(dish.name),vegType:dish.vegType as VegType,jainFriendly:dish.jainFriendly,allergens:dish.allergens,price:dish.price},effective,input.request_constraints);
 
   if(mode==="replace"){
    if(!input.replace_dish_id)throw new DomainError("REPLACE_TARGET_REQUIRED","Choose the cart item to replace.");
@@ -118,8 +123,8 @@ export async function addToCart(userId:string,input:AddToCartInput,conversationI
   const [subtotalRow]=await tx.select({
    subtotal:sql<number>`coalesce(sum(${cartItems.quantity} * ${cartItems.unitPrice}),0)::int`
   }).from(cartItems).where(eq(cartItems.cartId,cart.id));
-  if(effective.max_total!==undefined&&Number(subtotalRow?.subtotal??0)>effective.max_total){
-   throw new DomainError("BUDGET_EXCEEDED","The cart total exceeds the budget stated for this order.",{dishName:safeName(dish.name),amount:Number(subtotalRow?.subtotal??0),budget:effective.max_total});
+  if(effectiveMaxTotal!==undefined&&Number(subtotalRow?.subtotal??0)>effectiveMaxTotal){
+   throw new DomainError("BUDGET_EXCEEDED","The cart total exceeds the budget stated for this order.",{dishName:safeName(dish.name),amount:Number(subtotalRow?.subtotal??0),budget:effectiveMaxTotal});
   }
 
   const pendingConversationId=conversationId??cart.conversationId;

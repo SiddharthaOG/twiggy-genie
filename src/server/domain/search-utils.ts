@@ -14,16 +14,20 @@ function normalizeSearchText(value: string): string {
 }
 
 const BROAD_INTENT_WORDS = new Set([
-  "a", "an", "and", "at", "best", "below", "budget", "city", "dish", "dishes",
-  "food", "foods", "for", "free", "from", "healthy", "hot", "hyderabad", "in",
-  "jain", "less", "mild", "meal", "meals", "medium", "my", "no", "nonveg",
-  "option", "options", "peanut", "peanuts", "groundnut", "groundnuts", "under",
-  "veg", "vegan", "vegetarian", "within", "without", "spice", "spicy",
+  "a", "an", "and", "anything", "at", "available", "best", "below", "budget", "city",
+  "dinner", "dish", "dishes", "fastest", "find", "food", "foods", "for", "free",
+  "friendly", "from", "give", "healthy", "hot", "hyderabad", "in", "jain", "less",
+  "lunch", "mild", "meal", "meals", "medium", "my", "nearby", "no", "nonveg", "now",
+  "open", "option", "options", "peanut", "peanuts", "groundnut", "groundnuts",
+  "quickest", "show", "something", "the", "today", "under", "veg", "vegan", "vegetarian",
+  "within", "without", "spice", "spicy", "min", "mins", "minute", "minutes",
+  "hr", "hrs", "hour", "hours", "sec", "secs", "second", "seconds",
   "mein", "me", "kuch", "chahiye", "bilkul", "nahi", "nahin", "hai", "ho",
   "mujhe", "karo", "kar", "do", "aur", "ek", "portion", "add", "cart",
   "please", "search", "suitable", "batao", "bata",
   "restaurant", "restaurants", "quick", "fast", "cheap", "affordable",
-  "rupees", "rupee", "rs", "max", "maximum", "delivery", "arrive", "arrives"
+  "rupees", "rupee", "rs", "max", "maximum", "delivery", "arrive", "arrives",
+  "arriving", "order", "total"
 ]);
 
 export function normalizeDishSearchQuery(query?: string): string | undefined {

@@ -1,5 +1,6 @@
 import { normalizeAllergens, type Diet, type VegType, isDishAllowedByDiet } from "../db/dataset-map";
 import type { EffectiveConstraints } from "../db/schema";
+import type { RequestConstraints } from "../chat/request-constraints";
 
 export type DomainErrorDetails = {
   dishName?: string;
@@ -55,14 +56,17 @@ export function mergeConstraints(
 }
 
 export function assertDishAllowed(
-  dish: { name?: string; vegType: VegType; jainFriendly: boolean; allergens: string[] | null },
-  constraints: EffectiveConstraints
+  dish: { name?: string; vegType: VegType; jainFriendly: boolean; allergens: string[] | null; price?: number },
+  constraints: EffectiveConstraints,
+  requestConstraints?: Pick<RequestConstraints, "jain_only" | "max_dish_price">
 ): void {
-  const diet = constraints.diet ?? "nonveg";
-  if (!isDishAllowedByDiet(dish.vegType, dish.jainFriendly, diet)) {
+  const effectiveDiet = requestConstraints?.jain_only === true
+    ? strictestDiet(constraints.diet ?? "nonveg", "jain")
+    : (constraints.diet ?? "nonveg");
+  if (!isDishAllowedByDiet(dish.vegType, dish.jainFriendly, effectiveDiet)) {
     throw new DomainError("DIET_VIOLATION", "This dish does not satisfy the user's dietary rules.", {
       dishName: dish.name,
-      diet
+      diet: effectiveDiet
     });
   }
   const blocked = constraints.exclude_allergens ?? [];
@@ -76,6 +80,17 @@ export function assertDishAllowed(
     throw new DomainError("ALLERGEN_CONFLICT", "This dish conflicts with one or more declared allergens.", {
       dishName: dish.name,
       allergens: intersection
+    });
+  }
+  if (
+    requestConstraints?.max_dish_price !== undefined &&
+    dish.price !== undefined &&
+    dish.price > requestConstraints.max_dish_price
+  ) {
+    throw new DomainError("BUDGET_EXCEEDED", "This dish exceeds the per-dish price limit stated for this request.", {
+      dishName: dish.name,
+      amount: dish.price,
+      budget: requestConstraints.max_dish_price
     });
   }
 }

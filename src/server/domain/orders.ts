@@ -9,6 +9,7 @@ import { loadProfile } from "./user-context";
 import { acknowledgementsForOrder, assertDishAllowed, DomainError, mergeConstraints } from "./policy";
 import { restaurantIsOpenNow, type VegType } from "../db/dataset-map";
 import { calculateEta, haversineKm } from "./location";
+import type { RequestConstraints } from "../chat/request-constraints";
 
 const safeName = (value: string) => value.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 80);
 const intEnv = (key: string, fallback: number) => {
@@ -47,7 +48,12 @@ async function loadCartRows(tx: Parameters<Parameters<ReturnType<typeof getDb>["
     .where(eq(cartItems.cartId, cartId));
 }
 
-export async function previewOrder(userId: string, current?: EffectiveConstraints, conversationId: string | null = null) {
+export async function previewOrder(
+  userId: string,
+  current?: EffectiveConstraints,
+  conversationId: string | null = null,
+  requestConstraints?: RequestConstraints
+) {
   const profile = await loadProfile(userId);
   return getDb().transaction(async (tx) => {
     const [cart] = await tx.select().from(carts).where(and(
@@ -69,13 +75,20 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
     const rows = await loadCartRows(tx, lockedCart.id);
     if (rows.length === 0) throw new DomainError("CART_EMPTY", "Your cart is empty.");
     const constraints = mergeConstraints(profile, lockedCart.constraints as EffectiveConstraints, current);
+    const effectiveMaxTotal = requestConstraints?.max_total !== undefined && constraints.max_total !== undefined
+      ? Math.min(requestConstraints.max_total, constraints.max_total)
+      : requestConstraints?.max_total ?? constraints.max_total;
+    const effectiveMaxEta = requestConstraints?.max_eta_minutes !== undefined && constraints.max_eta_minutes !== undefined
+      ? Math.min(requestConstraints.max_eta_minutes, constraints.max_eta_minutes)
+      : requestConstraints?.max_eta_minutes ?? constraints.max_eta_minutes;
     for (const item of rows) {
       assertDishAllowed({
         name: item.name,
         vegType: item.vegType as VegType,
         jainFriendly: item.jainFriendly,
-        allergens: item.allergens
-      }, constraints);
+        allergens: item.allergens,
+        price: item.unitPrice
+      }, constraints, requestConstraints);
       if (item.currentPrice !== item.unitPrice) {
         throw new DomainError("CART_PRICE_CHANGED", "A menu price changed. Review your cart before previewing again.");
       }
@@ -89,10 +102,10 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
     const subtotal = snapshot.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
     const deliveryFee = 0;
     const total = subtotal + deliveryFee;
-    const acknowledgements = acknowledgementsForOrder(total, profile.defaultBudget, constraints.max_total);
+    const acknowledgements = acknowledgementsForOrder(total, profile.defaultBudget, effectiveMaxTotal);
     const distance = haversineKm(profile.lat, profile.lng, restaurant.lat, restaurant.lng);
     const eta = calculateEta(Math.max(...snapshot.map((item) => item.prepMinutes)), distance);
-    if (constraints.max_eta_minutes !== undefined && eta > constraints.max_eta_minutes) {
+    if (effectiveMaxEta !== undefined && eta > effectiveMaxEta) {
       throw new DomainError("ETA_EXCEEDED", "The estimated delivery time exceeds your requested maximum.");
     }
     await tx.update(carts).set({ constraints, updatedAt: new Date() }).where(eq(carts.id, lockedCart.id));
@@ -102,8 +115,8 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
       userId, cartId: lockedCart.id, cartSnapshot: snapshot, cartHash: hash,
       restaurantId: restaurant.id, subtotal, deliveryFee, total,
       acknowledgementsRequired: acknowledgements,
-      explicitMaxTotal: constraints.max_total ?? null,
-      explicitMaxEta: constraints.max_eta_minutes ?? null,
+      explicitMaxTotal: effectiveMaxTotal ?? null,
+      explicitMaxEta: effectiveMaxEta ?? null,
       expiresAt
     }).returning({ id: confirmations.id, expiresAt: confirmations.expiresAt });
 
@@ -113,7 +126,11 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
         state: acknowledgements.length > 0 ? "AWAITING_HIGH_VALUE" : "AWAITING_CONFIRMATION",
         pendingConfirmationId: confirmation.id, pendingCartHash: hash,
         pendingRequiresHighValue: acknowledgements.length > 0,
-        pendingAcknowledgements: acknowledgements, updatedAt: new Date()
+        pendingAcknowledgements: acknowledgements,
+        askedClarification: false,
+        clarificationType: null,
+        clarificationContext: null,
+        updatedAt: new Date()
       }).where(eq(conversations.id, pendingConversationId));
     }
 
@@ -128,7 +145,8 @@ export async function previewOrder(userId: string, current?: EffectiveConstraint
       subtotal, delivery_fee: deliveryFee, total, eta_minutes: eta,
       effective_constraints: {
         diet: constraints.diet, exclude_allergens: constraints.exclude_allergens,
-        max_total: current?.max_total, max_eta_minutes: current?.max_eta_minutes
+        ...(effectiveMaxTotal !== undefined ? { max_total: effectiveMaxTotal } : {}),
+        ...(effectiveMaxEta !== undefined ? { max_eta_minutes: effectiveMaxEta } : {})
       },
       acknowledgements_required: acknowledgements,
       warnings: []
