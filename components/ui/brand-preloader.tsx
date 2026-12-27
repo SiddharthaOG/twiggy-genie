@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useBackground } from "./background-provider";
 import { TwiggyMark } from "./brand";
 
 const SESSION_KEY = "twiggy:preloader-seen";
@@ -12,6 +13,7 @@ const EXIT_ANIMATION_MS = 420;
 export function BrandPreloader() {
   const [visible, setVisible] = useState(false);
   const reduceMotion = useReducedMotion();
+  const { setPreloaderActive } = useBackground();
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -25,12 +27,14 @@ export function BrandPreloader() {
     const start = performance.now();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVisible(true);
+    setPreloaderActive(true);
 
     let done = false;
     const hide = () => {
       if (done) return;
       done = true;
       setVisible(false);
+      setPreloaderActive(false);
     };
 
     const maxTimer = window.setTimeout(hide, HARD_MAX_MS - EXIT_ANIMATION_MS);
@@ -50,11 +54,12 @@ export function BrandPreloader() {
 
     return () => {
       done = true;
+      setPreloaderActive(false);
       window.clearTimeout(maxTimer);
       if (minTimer !== undefined) window.clearTimeout(minTimer);
       window.removeEventListener("load", onReady);
     };
-  }, [reduceMotion]);
+  }, [reduceMotion, setPreloaderActive]);
 
   return (
     <AnimatePresence>
@@ -63,9 +68,13 @@ export function BrandPreloader() {
           role="status"
           aria-live="polite"
           aria-label="Loading Twiggy Genie"
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0, transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] } }}
-          className="pointer-events-none fixed inset-0 z-[100] grid place-items-center bg-[var(--tw-cream)]"
+          initial={{ opacity: 1, clipPath: "polygon(0 0%, 100% 0%, 100% 100%, 0 100%)" }}
+          exit={{
+            opacity: 0,
+            clipPath: "polygon(0 0%, 100% 0%, 100% 0%, 0 12%)",
+            transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] }
+          }}
+          className="pointer-events-none fixed inset-0 z-[100] grid place-items-center bg-[var(--tw-cream)]/92 backdrop-blur-[2px]"
         >
           <motion.div
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
