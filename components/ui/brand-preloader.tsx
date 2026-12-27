@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TwiggyMark } from "./brand";
 
@@ -11,22 +11,32 @@ const EXIT_ANIMATION_MS = 420;
 
 export function BrandPreloader() {
   const [visible, setVisible] = useState(false);
+  const startedRef = useRef(false);
+  const startTimeRef = useRef(0);
+  const dismissedRef = useRef(false);
   const reduceMotion = useReducedMotion();
 
   const dismiss = useCallback(() => {
+    dismissedRef.current = true;
     setVisible(false);
   }, []);
 
   useEffect(() => {
-    if (reduceMotion) return;
-    try {
-      if (window.sessionStorage.getItem(SESSION_KEY) === "1") return;
-      window.sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      return;
+    if (reduceMotion || dismissedRef.current) return;
+
+    // Guard sessionStorage check with startedRef so React Strict Mode's
+    // double-invocation re-schedules exit timers instead of leaving visible stuck true.
+    if (!startedRef.current) {
+      try {
+        if (window.sessionStorage.getItem(SESSION_KEY) === "1") return;
+        window.sessionStorage.setItem(SESSION_KEY, "1");
+      } catch {
+        return;
+      }
+      startedRef.current = true;
+      startTimeRef.current = performance.now();
     }
 
-    const start = performance.now();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setVisible(true);
 
@@ -34,15 +44,17 @@ export function BrandPreloader() {
     const hide = () => {
       if (done) return;
       done = true;
+      dismissedRef.current = true;
       setVisible(false);
     };
 
-    const maxTimer = window.setTimeout(hide, HARD_MAX_MS - EXIT_ANIMATION_MS);
+    const elapsed = performance.now() - startTimeRef.current;
+    const remainingMax = Math.max(0, HARD_MAX_MS - EXIT_ANIMATION_MS - elapsed);
+    const maxTimer = window.setTimeout(hide, remainingMax);
     let minTimer: number | undefined;
 
     const onReady = () => {
-      const elapsed = performance.now() - start;
-      const remaining = Math.max(0, MIN_DISPLAY_MS - elapsed);
+      const remaining = Math.max(0, MIN_DISPLAY_MS - (performance.now() - startTimeRef.current));
       minTimer = window.setTimeout(hide, remaining);
     };
 
