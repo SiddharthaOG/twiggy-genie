@@ -67,14 +67,14 @@ function renderAssistantText(text: string): ReactNode[] {
       }
       index -= 1;
       output.push(
-        <div key={"table-" + output.length} className="my-3 overflow-x-auto">
-          <table className="w-full min-w-[420px] border-collapse text-left text-xs">
-            <thead><tr>{header.map((cell, cellIndex) => (
-              <th key={cellIndex} className="border-b border-[var(--tw-line)] px-2 py-2 font-semibold">{renderInline(cell)}</th>
+        <div key={"table-" + output.length} className="my-3 overflow-x-auto rounded-xl border border-[var(--tw-line)] bg-[var(--tw-paper)]/70">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="sticky top-0 bg-[var(--tw-cream)]/95 backdrop-blur-sm"><tr>{header.map((cell, cellIndex) => (
+              <th key={cellIndex} className="border-b border-[var(--tw-line)] px-3 py-2 font-semibold text-[var(--tw-espresso)]">{renderInline(cell)}</th>
             ))}</tr></thead>
             <tbody>{rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>{header.map((_, cellIndex) => (
-                <td key={cellIndex} className="border-b border-[var(--tw-line)]/70 px-2 py-2 align-top">
+              <tr key={rowIndex} className="last:border-b-0">{header.map((_, cellIndex) => (
+                <td key={cellIndex} className="border-b border-[var(--tw-line)]/70 px-3 py-2 align-top break-words">
                   {renderInline(row[cellIndex] ?? "")}
                 </td>
               ))}</tr>

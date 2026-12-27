@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSearchMenuPreview, matchesDishQuery } from "../src/server/domain/search-utils";
+import {
+  buildSearchMenuPreview,
+  isSpicyDish,
+  matchesDishQuery,
+  normalizeDishSearchQuery
+} from "../src/server/domain/search-utils";
 
 const dishes = [
   { id: "D1", name: "Paneer Biryani", price: 592, vegType: "veg", jainFriendly: false, spiceLevel: 3, allergens: ["dairy"], prepMinutes: 25 },
@@ -10,6 +15,30 @@ const dishes = [
   { id: "D5", name: "Egg Biryani", price: 310, vegType: "egg", jainFriendly: false, spiceLevel: 2, allergens: ["egg"], prepMinutes: 18 }
 ];
 
+test("broad natural-language requests normalize to undefined query", () => {
+  for (const phrase of [
+    "Something spicy under ₹300",
+    "Find something spicy for dinner",
+    "Show me Jain-friendly dishes nearby",
+    "Find the fastest options under 25 minutes"
+  ]) {
+    assert.equal(normalizeDishSearchQuery(phrase), undefined, phrase);
+  }
+});
+
+test("specific dish queries are preserved", () => {
+  assert.equal(normalizeDishSearchQuery("paneer biryani"), "paneer biryani");
+  assert.equal(normalizeDishSearchQuery("spicy masala dosa"), "masala dosa");
+});
+
+test("spicy threshold requires spiceLevel >= 4", () => {
+  assert.equal(isSpicyDish(0), false);
+  assert.equal(isSpicyDish(1), false);
+  assert.equal(isSpicyDish(2), false);
+  assert.equal(isSpicyDish(3), false);
+  assert.equal(isSpicyDish(4), true);
+});
+
 test("dish query matching handles case and token order", () => {
   assert.equal(matchesDishQuery("Paneer Biryani", "paneer biryani"), true);
   assert.equal(matchesDishQuery("Paneer Tikka Biryani", "biryani paneer"), true);
@@ -18,15 +47,14 @@ test("dish query matching handles case and token order", () => {
 
 test("menu preview ranks exact request matches first and stays compact", () => {
   const preview = buildSearchMenuPreview(dishes, "paneer biryani");
-  assert.equal(preview.length, 4);
+  assert.equal(preview.length, 3);
   assert.equal(preview[0]?.id, "D1");
   assert.equal(preview[1]?.id, "D3");
-  assert.equal(buildSearchMenuPreview(dishes, "paneer biryani", 20).length, 5);
+  assert.equal(buildSearchMenuPreview(dishes, "paneer biryani", 20).length, 3);
 });
 
-test("menu preview contains only candidates already filtered by policy", () => {
-  const safeCandidates = dishes.filter(dish => dish.vegType === "veg" && !dish.allergens.includes("dairy"));
-  const preview = buildSearchMenuPreview(safeCandidates, "biryani");
-  assert.deepEqual(preview.map(dish => dish.id), ["D4", "D2"]);
-  assert.equal(preview.every(dish => dish.vegType === "veg" && !dish.allergens.includes("dairy")), true);
+test("menu preview ranks spicy dishes first when requested", () => {
+  const preview = buildSearchMenuPreview(dishes, undefined, 4, "spicy");
+  assert.equal(preview[0]?.id, "D3");
+  assert.equal(preview[1]?.id, "D1");
 });

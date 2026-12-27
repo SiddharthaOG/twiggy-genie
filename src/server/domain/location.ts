@@ -1,6 +1,13 @@
-import { avg, eq } from "drizzle-orm";
-import { getDb } from "../db/client";
-import { restaurants } from "../db/schema";
+import type { SupportedCity } from "../db/dataset-map";
+
+const CITY_CENTRES: Record<SupportedCity, { lat: number; lng: number }> = {
+  Bengaluru: { lat: 12.9680, lng: 77.5871 },
+  Mumbai: { lat: 19.0590, lng: 72.8782 },
+  Delhi: { lat: 28.6225, lng: 77.2146 },
+  Hyderabad: { lat: 17.3892, lng: 78.4804 },
+  Pune: { lat: 18.5116, lng: 73.8745 },
+  Chennai: { lat: 13.0689, lng: 80.2747 }
+};
 
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -11,12 +18,8 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export async function getCityCenter(city: string): Promise<{ lat: number; lng: number } | null> {
-  const [row] = await getDb().select({
-    lat: avg(restaurants.lat), lng: avg(restaurants.lng)
-  }).from(restaurants).where(eq(restaurants.city, city));
-  if (row?.lat === null || row?.lat === undefined || row.lng === null || row.lng === undefined) return null;
-  return { lat: Number(row.lat), lng: Number(row.lng) };
+export function getCityCenter(city: string): { lat: number; lng: number } | null {
+  return CITY_CENTRES[city as SupportedCity] ?? null;
 }
 
 export function calculateEta(prepMinutes: number, distanceKm: number): number {

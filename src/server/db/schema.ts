@@ -5,6 +5,20 @@ import {
 import { sql } from "drizzle-orm";
 
 export type LanguagePreference = "en" | "hinglish" | "hi" | "auto";
+export type ClarificationType = "budget" | "eta" | "cuisine_dish" | "dietary_preference" | "other";
+export type ClarificationContext = {
+  type: ClarificationType;
+  prompt?: string;
+  askedAt?: string;
+  requestConstraints?: {
+    max_total?: number;
+    max_eta_minutes?: number;
+    max_dish_price?: number;
+    jain_only?: boolean;
+    spice_preference?: "spicy" | "mild";
+    open_now?: boolean;
+  };
+};
 
 export type EffectiveConstraints = {
   diet?: "veg" | "jain" | "eggetarian" | "nonveg";
@@ -110,6 +124,10 @@ export const conversations = pgTable("conversations", {
   title: text("title"),
   state: conversationStateEnum("state").notNull().default("IDLE"),
   askedClarification: boolean("asked_clarification").notNull().default(false),
+  clarificationType: text("clarification_type", {
+    enum: ["budget", "eta", "cuisine_dish", "dietary_preference", "other"]
+  }).$type<ClarificationType | null>(),
+  clarificationContext: jsonb("clarification_context").$type<ClarificationContext | null>(),
   constraints: jsonb("constraints").$type<EffectiveConstraints>().notNull().default({}),
   pendingConfirmationId: uuid("pending_confirmation_id"),
   pendingCartHash: text("pending_cart_hash"),

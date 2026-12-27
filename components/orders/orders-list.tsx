@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { orderStatusToneClass } from "@/components/orders/placed-order-card";
 
 type Row = {
   id: string;
@@ -31,7 +32,7 @@ export function OrdersList() {
   }, []);
 
   if (loading) return <div className="card p-6 text-sm text-[var(--tw-muted)]">Loading your orders…</div>;
-  if (error) return <div role="alert" className="card p-6 text-sm text-red-700">{error}</div>;
+  if (error) return <div role="alert" className="card p-6 text-sm text-[var(--tw-tomato)]">{error}</div>;
   if (!rows.length) {
     return (
       <div className="card grid min-h-64 place-items-center p-8 text-center">
@@ -56,7 +57,7 @@ export function OrdersList() {
               {row.tracking.items.map((item) => item.quantity + " × " + item.name).join(", ")}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span data-testid="order-status" className="inline-flex rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
+              <span data-testid="order-status" className={"inline-flex rounded-full px-3 py-1 text-[10px] font-bold " + orderStatusToneClass(row.tracking.status)}>
                 {row.tracking.status.replaceAll("_", " ")}
               </span>
               <span className="text-[10px] text-[var(--tw-muted)]">

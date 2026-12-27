@@ -1,9 +1,10 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 
 export function ConstraintChip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "green" | "amber" }) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const colors = tone === "green" ? "bg-[var(--tw-basil)]/10 text-[var(--tw-basil)]"
     : tone === "amber" ? "bg-[var(--tw-action)]/12 text-[var(--tw-action-hover)]"
     : "bg-[var(--tw-espresso)]/5 text-[var(--tw-cocoa)]";

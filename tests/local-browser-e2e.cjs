@@ -67,7 +67,21 @@ const path = require("node:path");
     evidence.steps.push({ name: "authenticated_chat_session", status: sessionResponse.status, conversationId: sessionResponse.body.conversationId || null });
     await page.goto(baseURL + "/genie", { waitUntil: "domcontentloaded" });
     await page.getByPlaceholder("Tell Genie what you're craving…").waitFor({ timeout: 20000 });
-    evidence.steps.push({ name: "genie_render", url: page.url(), composerVisible: true });
+    const emptyChatLayout = await page.locator(".tw-conversation-feed").evaluate((feed) => {
+      const heading = feed.querySelector(".tw-empty-state h2");
+      const feedRect = feed.getBoundingClientRect();
+      const headingRect = heading?.getBoundingClientRect();
+      return {
+        scrollTop: feed.scrollTop,
+        headingVisible: Boolean(headingRect && headingRect.top >= feedRect.top && headingRect.top < feedRect.bottom),
+        headingTop: headingRect?.top ?? null,
+        feedTop: feedRect.top
+      };
+    });
+    if (emptyChatLayout.scrollTop > 1 || !emptyChatLayout.headingVisible) {
+      throw new Error("Fresh Genie welcome content is not positioned at the top of the conversation feed: " + JSON.stringify(emptyChatLayout));
+    }
+    evidence.steps.push({ name: "genie_render", url: page.url(), composerVisible: true, emptyChatLayout });
 
     await page.screenshot({ path: path.join(__dirname, "../reports/local-e2e-genie.png"), fullPage: true });
     evidence.finishedAt = new Date().toISOString();

@@ -1,5 +1,6 @@
 import { normalizeAllergens, type Diet, type VegType, isDishAllowedByDiet } from "../db/dataset-map";
 import type { EffectiveConstraints } from "../db/schema";
+import type { RequestConstraints } from "../chat/request-constraints";
 
 export type DomainErrorDetails = {
   dishName?: string;
@@ -40,12 +41,10 @@ export function mergeConstraints(
     ...(saved?.exclude_allergens ?? []),
     ...(current?.exclude_allergens ?? [])
   ]);
-  const maxTotal = current?.max_total !== undefined && saved?.max_total !== undefined
-    ? Math.min(current.max_total, saved.max_total)
-    : current?.max_total ?? saved?.max_total;
-  const maxEta = current?.max_eta_minutes !== undefined && saved?.max_eta_minutes !== undefined
-    ? Math.min(current.max_eta_minutes, saved.max_eta_minutes)
-    : current?.max_eta_minutes ?? saved?.max_eta_minutes;
+  // The frozen contract treats an explicit current-call budget/ETA as a replacement,
+  // not a minimum with stale constraints from a previous request.
+  const maxTotal = current?.max_total ?? saved?.max_total;
+  const maxEta = current?.max_eta_minutes ?? saved?.max_eta_minutes;
   return {
     diet,
     exclude_allergens,
@@ -55,27 +54,42 @@ export function mergeConstraints(
 }
 
 export function assertDishAllowed(
-  dish: { name?: string; vegType: VegType; jainFriendly: boolean; allergens: string[] | null },
-  constraints: EffectiveConstraints
+  dish: { name?: string; vegType: VegType; jainFriendly: boolean; allergens: string[] | null; price?: number },
+  constraints: EffectiveConstraints,
+  requestConstraints?: Pick<RequestConstraints, "jain_only" | "max_dish_price">
 ): void {
-  const diet = constraints.diet ?? "nonveg";
-  if (!isDishAllowedByDiet(dish.vegType, dish.jainFriendly, diet)) {
+  const effectiveDiet = requestConstraints?.jain_only === true
+    ? strictestDiet(constraints.diet ?? "nonveg", "jain")
+    : (constraints.diet ?? "nonveg");
+  if (!isDishAllowedByDiet(dish.vegType, dish.jainFriendly, effectiveDiet)) {
     throw new DomainError("DIET_VIOLATION", "This dish does not satisfy the user's dietary rules.", {
       dishName: dish.name,
-      diet
+      diet: effectiveDiet
     });
   }
-  const blocked = constraints.exclude_allergens ?? [];
+  const blocked = normalizeAllergens(constraints.exclude_allergens ?? []);
   if (blocked.length > 0 && !Array.isArray(dish.allergens)) {
     throw new DomainError("ALLERGEN_DATA_UNKNOWN", "This dish has no verified allergen data and cannot be added.", {
       dishName: dish.name
     });
   }
-  const intersection = blocked.filter((item) => (dish.allergens ?? []).includes(item));
+  const normalizedDishAllergens = normalizeAllergens(dish.allergens ?? []);
+  const intersection = blocked.filter((item) => normalizedDishAllergens.includes(item));
   if (intersection.length > 0) {
     throw new DomainError("ALLERGEN_CONFLICT", "This dish conflicts with one or more declared allergens.", {
       dishName: dish.name,
       allergens: intersection
+    });
+  }
+  if (
+    requestConstraints?.max_dish_price !== undefined &&
+    dish.price !== undefined &&
+    dish.price > requestConstraints.max_dish_price
+  ) {
+    throw new DomainError("BUDGET_EXCEEDED", "This dish exceeds the per-dish price limit stated for this request.", {
+      dishName: dish.name,
+      amount: dish.price,
+      budget: requestConstraints.max_dish_price
     });
   }
 }

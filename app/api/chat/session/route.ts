@@ -21,6 +21,8 @@ export async function POST() {
     userId: user.id,
     state: "IDLE",
     askedClarification: false,
+    clarificationType: null,
+    clarificationContext: null,
     constraints: { diet: profile.diet, exclude_allergens: profile.allergens }
   }).returning({ id: conversations.id });
 
@@ -43,7 +45,9 @@ export async function GET(request: Request) {
     state: conversations.state,
     pendingRequiresHighValue: conversations.pendingRequiresHighValue,
     pendingAcknowledgements: conversations.pendingAcknowledgements,
-    askedClarification: conversations.askedClarification
+    askedClarification: conversations.askedClarification,
+    clarificationType: conversations.clarificationType,
+    clarificationContext: conversations.clarificationContext
   }).from(conversations).where(and(
     eq(conversations.id, parsed.data.id),
     eq(conversations.userId, user.id)

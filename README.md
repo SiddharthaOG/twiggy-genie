@@ -1,80 +1,207 @@
 # Twiggy Genie
 
-**A dining concierge built around MCP.** Genie turns a natural-language food request into restaurant discovery, compliant dish selection, a reviewable cart, and an explicitly approved order.
+**A conversational food-ordering concierge with MCP at its core.**
 
-The application combines a Next.js interface, a provider-neutral LLM adapter (Groq primary, Gemini optional fallback), eight typed MCP tools, deterministic policy enforcement, and PostgreSQL persistence.
+Twiggy Genie translates a natural-language food request into restaurant discovery, constraint-aware menu selection, a reviewable cart and an explicitly approved demo order. The model interprets the request; the application server owns catalogue facts, user restrictions, cart state and order authority.
 
-[Architecture](docs/architecture.md) | [MCP tool catalog](docs/mcp-tools.md)
+- **Live demo:** https://twiggy-genie-lac.vercel.app/
+- **Repository:** https://github.com/SiddharthaOG/twiggy-genie
+- **Architecture:** [docs/architecture.md](docs/architecture.md)
+- **MCP reference:** [docs/mcp-tools.md](docs/mcp-tools.md)
+- **Dataset audit:** [DATASET_AUDIT.md](DATASET_AUDIT.md)
 
-> **Current checkpoint (23 Dec 2026):** Local branch `feat/llm-providers`; Groq is configured primary (`openai/gpt-oss-120b`) and Gemini (`gemini-4-hydrogen`) is configured as the optional fallback. OpenAI has been removed. A live Gemini allergen-refusal smoke passed; the high-value server-owned state machine passed separate positive and negative API/MCP acceptance tests against Neon. A fresh Gemini high-value model run was blocked by provider quota, and Groq generation quota remains unverified. Keep fallback disabled until both provider capacity and repeated guardrail trials are available. See `reports/HIGH_VALUE_ACCEPTANCE_2026-12-22.md`, `evals/latency_breakdown.md`, and `evals/RELEASE_EVALUATION.md`.
+> **Demo scope:** The restaurant and menu catalogue is seeded demonstration data. This is not connected to live restaurant inventory, a real delivery fleet or payment rails. Orders exercise the application's persisted demo-order lifecycle.
+
+## The problem
+
+A food-ordering agent must do more than produce a convincing answer. It must not invent menu items or prices, ignore a dietary restriction, mutate another user's cart, or treat an ambiguous message as permission to order.
+
+Twiggy Genie separates conversational intelligence from transactional authority:
+
+1. The model interprets the user's intent and selects from typed tools.
+2. Server-side domain services perform search, filtering, pricing, serviceability, cart and order validation.
+3. PostgreSQL stores the authoritative user, profile, conversation, cart, confirmation and order state.
+4. The server—not the model—enforces explicit approval before an order can be placed.
 
 ## What it does
 
-- **Discover:** Search a demonstration corpus of 120 restaurants and 3,000 dishes across six Indian cities.
-- **Respect constraints:** Apply diet, Jain, allergen, price, budget acknowledgement, availability, and ETA policies in server-side domain services.
-- **Build a basket:** Add or change items in a single-restaurant cart.
-- **Preview:** Revalidate the cart and create a short-lived, single-use confirmation.
-- **Confirm:** Place an order only after explicit user approval. High-value orders can require a second acknowledgement.
-- **Track and cancel:** Expose the order lifecycle, ETA estimate, and eligible cancellation.
+- Discover restaurants across six supported Indian cities.
+- Browse structured menus and compare eligible dishes.
+- Apply vegetarian, vegan, Jain, allergen, spice, price and budget constraints.
+- Add, update, remove and replace cart items.
+- Enforce cart ownership, one-restaurant-per-cart and service-city rules.
+- Revalidate the cart and create an expiring order preview.
+- Persist a single-use confirmation for the order approval step.
+- Place, track and cancel eligible demo orders.
+- Expose the experience through the web chat and a compatible MCP client.
 
-This is a demonstration ordering system, not live restaurant inventory, payment processing, or a real delivery integration.
+The seeded dataset contains 120 restaurants, 3,000 dishes and 40 sample evaluation intents across Bengaluru, Chennai, Delhi, Hyderabad, Mumbai and Pune. The published benchmark snapshot evaluates the first 25 intents. See the dataset audit and versioned files in `data/`.
+
+### Demo access
+
+Open the live demo and create an account through **Sign up**. There are no shared or hardcoded demo credentials. Each account gets its own saved food profile, session and cart; the seeded restaurant/menu catalogue is shared demo data. Automated test accounts are synthetic. The confirmation lifecycle smoke tests clean up their accounts; the visual smoke creates a disposable QA account and should run only against a Preview/test database.
 
 ## Architecture
 
-The browser talks to the Next.js application. The chat route calls the selected LLM provider and a server-side MCP client. The MCP server registers all eight tools; the Genie model receives six because `view_cart` is omitted from its toolset and `place_order` is withheld until explicit approval.
+```mermaid
+flowchart TD
+  U[User or MCP client] --> W[Next.js web application]
+  W --> C[Chat API]
+  C --> L[Groq or Gemini model]
+  L --> T[Typed MCP tools]
+  T --> D[Domain services]
+  D --> P[Server-owned policy and validation]
+  D --> DB[(Neon PostgreSQL)]
+  DB --> D
+  D --> T
+  T --> C
+  C --> W
+  W --> U
+  C -. explicit user approval .-> A[Confirmation validation]
+  A --> O[Order lifecycle]
+  O --> DB
+```
 
-The data layer uses Drizzle ORM and PostgreSQL (Neon). User sessions, conversations, carts, confirmations, and orders are database-backed.
+| Layer | Implementation |
+|---|---|
+| Web application | Next.js App Router, React, TypeScript, Tailwind CSS, Motion |
+| Agent orchestration | Vercel AI SDK |
+| Primary model provider | Groq |
+| Optional provider | Gemini |
+| Tool protocol | Streamable HTTP MCP at `/mcp` |
+| Persistence | PostgreSQL on Neon |
+| ORM and migrations | Drizzle ORM and SQL migrations |
+| Hosting | Vercel web application |
 
-See [docs/architecture.md](docs/architecture.md) for request flows, provider fallback rules, policy invariants, persistence, and deployment boundaries.
+The MCP server registers eight tools. The conversational model is intentionally exposed to six: `view_cart` is not model-exposed, and `place_order` is withheld from model control. The server handles cart reads and order placement through its own authenticated flow. In particular, the server validates the user's explicit approval against a server-owned confirmation before creating an order.
 
 ## MCP tools
 
-| Tool | Purpose | Effect |
+| Tool | Responsibility | Effect |
 |---|---|---|
-| `search_restaurants` | Find eligible restaurants in the user's service city | Read |
-| `get_menu` | Return structured menu data without descriptions | Read |
-| `add_to_cart` | Add, set, remove, or replace a dish | Write |
+| `search_restaurants` | Find restaurants that satisfy the request and service-city rules | Read |
+| `get_menu` | Retrieve structured menu information | Read |
+| `add_to_cart` | Add, set, remove or replace a cart item | Cart mutation |
 | `view_cart` | Read the authenticated user's active cart | Read |
-| `preview_order` | Validate the cart and create an expiring confirmation | Write: confirmation |
-| `place_order` | Consume a valid confirmation and create an order | Write: order |
-| `track_order` | Read status, timeline, ETA, and cancellation eligibility | Read |
-| `cancel_order` | Cancel an eligible order owned by the caller | Write |
+| `preview_order` | Revalidate the cart and create an expiring confirmation | Confirmation write |
+| `place_order` | Consume a valid confirmation after explicit approval | Order write |
+| `track_order` | Read an owned order's status and timeline | Read |
+| `cancel_order` | Cancel an eligible order owned by the caller | Order write |
 
-The server registers all eight tools. The Genie model receives six: `view_cart` is omitted from the model toolset, while `place_order` is withheld and invoked only after approval. The separate `POST /api/eval/token` endpoint provisions an evaluation user and bearer token; it is not an MCP tool.
+MCP bearer tokens are scoped to a conversation/session. Web requests use the authenticated session. Tool schemas, transport details and authentication expectations are documented in [docs/mcp-tools.md](docs/mcp-tools.md).
 
-Full input/output details are in [docs/mcp-tools.md](docs/mcp-tools.md).
+## Server-side safety invariants
 
-## Dataset
+These rules are enforced in application code and database-backed domain operations. They do not depend on the model following a prompt.
 
-The source archive is `data/twiggy_genie_v1.zip` (87,361 bytes; SHA-256 recorded in [DATASET_AUDIT.md](DATASET_AUDIT.md)). It contains 120 restaurants, 3,000 dishes, and 40 sample intents across Bengaluru, Chennai, Delhi, Hyderabad, Mumbai, and Pune.
+1. **Catalogue truth:** Dish IDs, names, restaurant IDs, prices and other catalogue facts must originate from current server/tool results.
+2. **Diet and allergens:** Saved profile restrictions are authoritative. A conflicting dish is rejected at the domain boundary, even if a model attempts a tool call.
+3. **Cart ownership:** Every cart operation is scoped to the authenticated user and active cart.
+4. **Restaurant consistency:** A cart cannot silently mix restaurants.
+5. **Serviceability:** A menu can be discoverable without being orderable from a different service city. Cart and order operations enforce serviceability.
+6. **Preview is not an order:** Preview creates a persisted confirmation; it does not place an order.
+7. **Explicit approval:** The server validates the confirmation and approval before calling the order-creation path. The model cannot bypass this gate.
+8. **Mutation safety:** Tool calls are serialised. Automatic database retries are limited to safe read-only operations.
 
-Restaurant and dish descriptions are retained for source fidelity but excluded from MCP/model tool output. This prevents untrusted description text from being treated as instructions.
+## Model providers
 
-## Providers
+Groq is the default provider. Gemini can be selected directly or configured as an optional fallback.
 
-- `LLM_PROVIDER=groq` is the primary path.
-- `LLM_MODEL` selects the Groq model; the current default is `openai/gpt-oss-120b`. The `openai/` prefix is part of the model identifier returned by Groq; no OpenAI API client is used.
-- `LLM_PROVIDER=gemini` selects Gemini directly. `GEMINI_MODEL` defaults to `gemini-4-hydrogen`.
-- Optional fallback uses `LLM_FALLBACK_ENABLED=true` and `LLM_FALLBACK_PROVIDER=gemini`. It is disabled by default.
-- Fallback is allowed only when Groq returns 429, 5xx, or timeout before any provider output has been emitted. There is no mid-stream provider switch.
-- `place_order` remains server-side only and the confirmation state machine is independent of provider choice.
+| Variable | Purpose |
+|---|---|
+| `LLM_PROVIDER` | `groq` (default) or `gemini` |
+| `LLM_MODEL` | Optional Groq model override; default is `openai/gpt-oss-120b` |
+| `GROQ_API_KEY` | Server-side Groq credential |
+| `GROQ_REASONING_EFFORT` | Optional GPT-OSS reasoning configuration |
+| `GEMINI_API_KEY` | Server-side Gemini credential |
+| `GEMINI_MODEL` | Optional Gemini model override |
+| `LLM_FALLBACK_ENABLED` | Enables fallback only when explicitly configured |
+| `LLM_FALLBACK_PROVIDER` | Currently supports `gemini` |
 
-The chat route currently allows 90 seconds. No post-optimization route-level p95 has been established; the 25-intent harness percentiles are not suitable for timeout sizing. Groq `openai/gpt-oss-120b` remains primary; Gemini is configured as an optional fallback and quota limited. A valid Gemini API key is required to enable fallback. Run `npm run llm:gemini-smoke` after configuring it to verify a real Gemini stream and sequential tool dispatch. Never commit `.env.local`, provider keys, database URLs, bearer tokens, or other credentials.
+The `openai/` prefix in `openai/gpt-oss-120b` is part of the model identifier served by Groq; it does not mean the application is calling the OpenAI API. Provider fallback is limited to eligible failures before output is emitted. The application does not switch providers mid-stream.
 
-## Local verification
+Provider availability and quota are separate from application correctness. A quota, authentication or transport failure makes a model evaluation blocked/inconclusive. It is not a behavioural pass.
 
-Prerequisites: Node.js 22 (20.9+ minimum), npm, a dedicated PostgreSQL/Neon database, and a Groq API key.
+## Run locally
+
+### Requirements
+
+- Node.js 20.9 or newer (Node 22 recommended)
+- npm
+- A dedicated PostgreSQL/Neon development database
+- A Groq API key for the default provider
+- Optional Gemini API key
+
+### Install
 
 ```powershell
 npm ci
 Copy-Item .env.example .env.local
-# Set DATABASE_URL and GROQ_API_KEY in .env.local.
+```
+
+Set the required values in `.env.local`. At minimum, configure `DATABASE_URL`, `APP_URL` and `GROQ_API_KEY`. Keep `.env.local` private. Never commit provider keys, database URLs, session tokens or other credentials.
+
+### Migrate, seed and start
+
+```powershell
 npm run db:migrate
 npm run db:seed
 npm run dev
 ```
 
-Quality gates:
+Open http://localhost:3000.
+
+### Run the production standalone build locally
+
+The full release evaluation should target the built standalone server, not a hot-reloading development server. After configuring `.env.local`:
+
+```powershell
+npm run build
+New-Item -ItemType Directory -Force .next/standalone/.next/static | Out-Null
+Copy-Item .next/static/* .next/standalone/.next/static/ -Recurse -Force
+New-Item -ItemType Directory -Force .next/standalone/public | Out-Null
+Copy-Item public/* .next/standalone/public/ -Recurse -Force
+$env:DOTENV_CONFIG_PATH = ".env.local"
+$env:HOSTNAME = "127.0.0.1"
+$env:PORT = "3000"
+$env:APP_URL = "http://127.0.0.1:3000"
+node -r dotenv/config .next/standalone/server.js
+```
+
+Keep this server running in one terminal while running the evaluation or browser tests in another. Use only a disposable Preview/test database.
+
+Use a disposable development or Preview database. Never run seed scripts, synthetic-user tests or evaluation traffic against Production.
+
+## Environment configuration
+
+[.env.example](.env.example) is the source of truth for supported variables and safe placeholders.
+
+| Variable | When used | Description |
+|---|---|---|
+| `DATABASE_URL` | Required | PostgreSQL connection string |
+| `APP_URL` | Local chat/MCP | Application origin used by server-side MCP requests |
+| `LLM_PROVIDER` | Optional | Model provider selection |
+| `LLM_MODEL` | Optional | Groq model identifier |
+| `GROQ_API_KEY` | Groq | Groq API credential |
+| `GROQ_REASONING_EFFORT` | Optional | GPT-OSS reasoning effort |
+| `GEMINI_API_KEY` | Gemini | Gemini API credential |
+| `GEMINI_MODEL` | Optional | Gemini model identifier |
+| `LLM_FALLBACK_ENABLED` | Optional | Defaults to disabled |
+| `LLM_FALLBACK_PROVIDER` | Optional | Fallback provider |
+| `CHAT_RATE_LIMIT_PER_MINUTE` | Optional | Per-user chat rate limit |
+| `SESSION_TTL_DAYS` | Optional | Session lifetime |
+| `DB_POOL_SIZE` | Optional | Database pool sizing |
+| `EVAL_NOW` | Evaluation only | Fixed clock for deterministic opening-hours tests |
+| `EVAL_INTENT_COUNT` | Evaluation only | Number of dataset intents to execute |
+| `EVAL_INTENT_OFFSET` | Evaluation only | First intent index |
+| `EVAL_CALL_DELAY_MS` | Evaluation only | Delay between intent requests |
+| `EVAL_MAX_RETRIES` | Evaluation only | Retry count for eligible transient provider failures |
+
+Other optional values are documented in `.env.example`.
+
+## Test and quality gates
+
+Run the static and unit checks before opening a pull request:
 
 ```powershell
 npm run typecheck
@@ -83,7 +210,30 @@ npm test
 npm run build
 ```
 
-Provider and application checks:
+The database-backed cart isolation test is opt-in and is skipped by the standard unit suite.
+
+### MCP and cart isolation
+
+Run only against a disposable Preview/test database:
+
+```powershell
+$env:RUN_CART_ISOLATION_TESTS = "1"
+npx tsx --test tests/cart-session.integration.test.ts
+```
+
+This test exercises separate users and conversation-bound MCP tokens, owner cart mutation/read, cookie/MCP cart parity, cross-restaurant rejection, allergen enforcement, preview/confirmation persistence, preview without order placement and second-user isolation. Do not run it against Production.
+
+### Browser and visual regression checks
+
+```powershell
+npm run test:e2e:local
+npm run test:e2e:ui
+npm run test:e2e:visual
+```
+
+The local browser test exercises the real local app against the configured test environment. The UI harness covers cart and order interaction edge cases. The visual smoke creates one disposable QA account. It refuses the known Production Neon endpoint and requires `VISUAL_SMOKE_ALLOW_DB_WRITES=1`; set that only after confirming `DATABASE_URL` points to a disposable Preview/test database. For a visual acceptance run, capture and inspect the landing page and Genie screen at desktop and mobile viewports; check horizontal overflow, clipped content, console errors, page errors and failed requests. A passing build alone is not visual QA.
+
+### Provider smoke tests
 
 ```powershell
 npm run llm:smoke
@@ -93,99 +243,97 @@ npm run llm:gemini-smoke
 npm run groq:benchmark
 ```
 
-The Gemini smoke prints a skip result when `GEMINI_API_KEY` is absent. The benchmark queries the authenticated Groq `/models` endpoint and records inaccessible candidate IDs as unavailable rather than assuming old model names remain active.
+Gemini smoke tests require a valid Gemini credential. These checks do not replace the 25-intent application evaluation.
 
-## Environment variables
+### High-value confirmation lifecycle
 
-| Variable | Required | Purpose |
-|---|---:|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `APP_URL` | Yes for local Genie chat | Local origin used by the server-side MCP client; deployed Vercel runtimes fall back to `VERCEL_URL` |
-| `LLM_PROVIDER` | No | `groq` (default) or `gemini` |
-| `LLM_MODEL` | No | Groq model override |
-| `GROQ_API_KEY` | When Groq is selected | Server-side Groq API key |
-| `GROQ_REASONING_EFFORT` | No | GPT-OSS reasoning effort: low, medium, or high |
-| `GEMINI_API_KEY` | When Gemini is selected or fallback enabled | Server-side Google Gemini API key |
-| `GEMINI_MODEL` | No | Gemini model override; default `gemini-4-hydrogen` |
-| `LLM_FALLBACK_ENABLED` | No | Defaults to `false`; explicitly enable Groq-to-Gemini fallback |
-| `LLM_FALLBACK_PROVIDER` | No | Defaults to `gemini`; currently Gemini is the only supported fallback |
-| `CHAT_RATE_LIMIT_PER_MINUTE` | No | Per-user chat request limit; defaults to 12 |
-| `SESSION_TTL_DAYS` | No | Session lifetime; defaults to 30 days |
-| `EVAL_TOKEN_EXPIRY` | No | Expiry timestamp for evaluation bearer tokens |
-| `EVAL_NOW` | No | Fixed opening-hours clock for local/test runs only; ignored when `NODE_ENV=production` |
-| `ORDER_ACCEPTED_SECONDS` | No | Order lifecycle threshold |
-| `ORDER_PREPARING_SECONDS` | No | Order lifecycle threshold |
-| `ORDER_OUT_FOR_DELIVERY_SECONDS` | No | Order lifecycle and cancellation threshold |
-| `ORDER_DELIVERED_SECONDS` | No | Order lifecycle threshold |
-| `DB_POOL_SIZE` | No | PostgreSQL pool size |
-
-The authoritative template is [.env.example](.env.example). The Drizzle configuration loads `.env.local` before `.env` for local database commands. Keep fallback disabled until repeated high-value model runs and the three-trial guardrail benchmark pass.
-
-## Model evaluation
-
-The local harness supports deterministic slices so two providers can cover the 25-intent set without repeating the same prompts. Set the same `LLM_PROVIDER`/model in the local Next.js server and the evaluation process; restart the server between provider runs. For example, run 13 intents at offset 0 on Groq, then 12 intents at offset 13 on Gemini. Configure `EVAL_INTENT_COUNT`, `EVAL_INTENT_OFFSET`, `EVAL_CALL_DELAY_MS` (default 10,000 ms), and `EVAL_MAX_RETRIES` (default 2). Retryable HTTP 429/503 and pre-output quota errors use exponential backoff. Each run writes provider- and slice-specific JSON/Markdown files under `evals/`.
-
-For stable opening-hours cases, set `EVAL_NOW` in the local app server environment before starting it (for example `2026-12-22T12:00:00.000Z`). The opening-hours helper honours this only outside production. Vercel deployments set `NODE_ENV=production`, so the fixed clock is ignored there.
-## Docker
-
-A multi-stage Dockerfile builds a standalone Next.js runtime image. Apply database migrations and seed the dataset as a separate one-off task before starting application replicas; do not run migrations in the web container's startup command.
+Run only against a disposable Preview/test database:
 
 ```powershell
-docker build -t twiggy-genie .
-docker run --rm -p 3000:3000 --env-file .env.local twiggy-genie
+npm run high-value:positive-smoke
+npm run high-value:negative-smoke
 ```
+
+The positive smoke verifies two-step acknowledgement, synthetic demo-order placement, tracking and cancellation, then removes its test account. The negative smoke verifies premature placement is rejected and declining leaves the cart intact with no order. Never run these scripts against Production.
+
+## The 25-intent benchmark
+
+To reproduce the published benchmark, use the same local standalone app, Preview database and selected model provider:
+
+```powershell
+$env:EVAL_INTENT_COUNT = "25"
+$env:EVAL_INTENT_OFFSET = "0"
+$env:EVAL_CALL_DELAY_MS = "10000"
+$env:EVAL_MAX_RETRIES = "2"
+npm run eval
+```
+
+The application process and evaluation process must use the same provider/model configuration. Restart the app after changing providers. Use `EVAL_NOW` only when a fixed opening-hours clock is required by the test.
+
+The evaluator records per-intent success, tool calls and outputs, hard-constraint violations, recommendation provenance, dish-price integrity, ETA integrity, latency and available cost/token data. Review each failed intent and its tool transcript; an aggregate percentage is not enough.
+
+**Published benchmark snapshot: 18/25 (72%) using Groq GPT-OSS 20B.** The run recorded zero hard-constraint violations but three value-integrity failures, including incorrect dish-price lines and unverified dish mentions. This is a transparent measured snapshot, not a model-acceptance pass or a claim that every ordering path is bug-free. A provider quota/outage is blocked or inconclusive, not a behavioural pass. Do not edit expected outcomes or weaken scoring rules to increase the score.
+
+Results are stored under `evals/` as JSON/Markdown evidence. Keep the exact provider, model, dataset version, run configuration and generated timestamp with every result.
+
+## Deployment safety
+
+The application is built for a Next.js standalone deployment. Configure production environment variables in the hosting platform and apply migrations through a controlled migration step.
+
+- Do not seed demo data into Production.
+- Do not run synthetic-user or evaluation tests against Production.
+- Verify the deployed commit, environment variables, database branch and health checks before promotion.
+- Keep the live demo available while the competition review window is open.
+
+Current demo: https://twiggy-genie-lac.vercel.app/
 
 ## Repository map
 
 | Path | Purpose |
 |---|---|
 | `app/` | Next.js pages and API routes |
-| `app/mcp/` | Authenticated Streamable HTTP MCP endpoint |
-| `components/` | Chat, cart, auth, order, and UI components |
+| `app/mcp/` | Streamable HTTP MCP endpoint |
+| `components/` | Chat, discovery, cart, authentication and order UI |
 | `src/server/auth/` | Session and bearer-token authentication |
-| `src/server/chat/` | Constraint parsing, MCP client, and rate limiting |
-| `src/server/llm/` | Provider registry, model selection, and fallback policy |
-| `src/server/db/` | Drizzle schema, database client, dataset mapping |
-| `src/server/domain/` | Search, cart, policy, location, and order services |
-| `src/server/mcp/` | MCP request authentication and tool registration |
+| `src/server/chat/` | Intent constraints, MCP client and rate limiting |
+| `src/server/llm/` | Provider selection and fallback policy |
+| `src/server/db/` | Drizzle schema, database client and dataset mapping |
+| `src/server/domain/` | Search, policy, location, cart and order services |
+| `src/server/mcp/` | MCP authentication and tool registration |
 | `drizzle/` | SQL migrations and migration metadata |
-| `data/` | Versioned source dataset archive |
-| `scripts/` | Seeding, smoke tests, evaluation, and benchmarking |
-| `tests/` | Unit and regression tests |
-| `docs/` | Architecture and MCP tool catalog |
-| `evals/` | Reproducible model benchmark artifacts |
+| `data/` | Versioned dataset and evaluation inputs |
+| `scripts/` | Seeding, smoke tests, evaluation and benchmarks |
+| `tests/` | Unit, regression and integration tests |
+| `docs/` | Architecture and MCP tool reference |
+| `evals/` | Model evaluation artifacts |
+| `reports/` | Local-only visual screenshots and working reports (ignored by Git) |
 
-## Delivery conventions
+## Branch workflow
 
-- `main` is the stable baseline; `dev` is the integration branch.
-- Feature branches merge into `dev` through pull requests.
-- Release pull requests promote `dev` into `main`.
-- Use merge commits; do not squash.
-- Keep commits scoped to one concern and run the quality gates before merging.
+- `main` is the stable release baseline.
+- `dev` is the integration branch.
+- Work in focused feature/fix branches and merge through pull requests.
+- Require typecheck, lint, unit tests, integration checks where applicable and a production build.
+- Preserve merge commits and inspect diffs before merging or deleting branches.
+- Keep secrets and generated local environment files out of Git.
 
-## Release checkpoint â€” December 24, 2026
+## Verification status
 
-- **Production URL:** https://twiggy-genie-lac.vercel.app
-- **Release base:** 80d6fc648c677a64701733021836e7038328c690; this release adds sticky story, loader and interaction polish on a dedicated feature branch.
-- **Visual scope:** sticky six-stage process narrative, richer step illustrations and progress, deliberate readiness-based brand preloader, reduced-motion fallback, shared button/nav/tap interactions, and responsive mobile chapter progress.
-- **Availability note:** restaurant and dish availability uses the current local opening-hours window. Closed or unparseable availability must fail closed. Acceptance uses D1444 before 23:00 IST and D1731 in its after-18:00 IST window; record the actual IST timestamp with the result.
-- **Evaluation:** preserve the measured **11/25** result. This visual release does not claim a new model benchmark.
-- **Acceptance boundary:** the mobile-cart-overlay issue was corrected in PR #12 and promoted in PR #13. The post-polish capture summary is the source of truth for Preview/confirmation/order lifecycle, reload restoration and mobile sheet acceptance. Anything not recorded as passed remains unverified.
-- **Protected scope:** MCP transport, evaluation-token route, policy engine, confirmation transaction, model defaults, route duration and evaluation scripts remain outside this UI-only release.
+**Last verified: 27 December 2026.** Detailed evidence is maintained in [evals/FINAL_RELIABILITY_REPORT_2026-12-27.md](evals/FINAL_RELIABILITY_REPORT_2026-12-27.md) and [evals/visual-smoke-2026-12-27.json](evals/visual-smoke-2026-12-27.json). Visual screenshots are retained locally under `reports/visual-smoke-2026-12-27/`.
 
-## Final production acceptance checkpoint - 24 December 2026
+- TypeScript typecheck: passed.
+- Unit tests: 122 passed, 0 failed, 1 intentionally skipped (the database-backed cart isolation test is opt-in).
+- ESLint: 0 errors; 1 existing unused-disable warning in `scripts/design-capture.cjs`.
+- Next.js standalone production build: passed. The standalone test bundle must include `.next/static` and `public` alongside `.next/standalone`.
+- UI cart/order harness: passed at 390 x 844 and 360 x 800, including focus management, cart mutation races, quantity bounds, preview gating, order cancellation and reduced-motion behavior.
+- Real local browser flow: signup, profile save, logout, login, authenticated chat session and fresh Genie render passed; no console or page errors.
+- Responsive visual smoke: passed at 1440 x 900, 1280 x 800, 390 x 844 and 360 x 800. Landing and Genie had no horizontal overflow. Genie composer and welcome heading were visible at all four viewports; no console errors, page errors, failed requests or HTTP errors were recorded.
+- Preview-backed MCP/cart integration: passed 1/1, including conversation-bound MCP authentication, cookie/MCP cart parity, cross-restaurant rejection, allergen rejection, persistent preview confirmation, no order during preview and second-user isolation.
+- High-value positive and negative order smokes: passed. The positive path required two acknowledgements, placed a synthetic Preview demo order, tracked and cancelled it, then cleaned up the test user. The negative path rejected premature placement and verified a decline leaves zero orders.
+- Groq GPT-OSS 120B application smoke: intent 1 passed 1/1 with search, cart addition and server-authored preview; no value-integrity or constraint violations.
+- Published Groq GPT-OSS 20B benchmark (`evals/results-groq-20b-2026-12-27.json`): **18/25 (72%)**, zero hard-constraint violations, three value-integrity failures, four incorrect dish-price lines and ten unverified dish mentions. Average latency was 37.5 seconds; cost data was unavailable.
+- A later Groq GPT-OSS 120B full-suite attempt was blocked by the account's 200,000 tokens/day quota before it could produce a valid behavioural score. The separate 120B application smoke passed 1/1.
 
-- **Production URL:** https://twiggy-genie-lac.vercel.app
-- **Production application release SHA:** `14f1ebc276c18557f3b60a5eda8990e409f799b3` on `main`.
-- **Application deployment:** `dpl_2nhswxonnmni4QVzSYWfmPMLPa6N` — READY in `sin1`.
-- **Capture artifacts:** `reports/design_iteration/2026-12-24/after-4/` on the acceptance PC. The combined Playwright run completed with no fatal script error.
-- **Order lifecycle verified:** Order `c11887df-1295-44fc-9864-82393e5c013b`, Biryani Hub 70, D1731 Sprouts Chaat (Special), ₹270. Confirmation returned HTTP 200 / `placed`; order API and Track requests returned HTTP 200; Cancel returned HTTP 200 and the button became disabled. After reload, the chat history and cancelled order card returned. Desktop `/orders`, order detail and their mobile counterparts listed the cancelled order.
-- **Neon evidence:** confirmation `used_at` and order `placed_at` both `2026-12-24T13:52:31.799Z`; order `cancelled_at` `2026-12-24T13:52:33.922Z`. Profile language was `en`; allergens contained `peanuts`. Synthetic account was deleted after evidence capture.
-- **Mobile evidence:** composer visible and enabled; mini-cart and bottom sheet opened; Preview rendered; hit-test target was the Confirm button and the mobile-cart overlay was absent. The separate composer hit-test was inconclusive because the sampled point was outside the viewport; visibility and enabled state passed. No horizontal overflow at 390×844.
-- **Language:** Hinglish reply observed; English reply after switching back passed the capture's Hinglish-token heuristic; selector persisted as `en`.
-- **Sticky story:** all six active chapter indexes matched 01→06. Stage positions were `305, 112, 112, 112, 112, 42px`. The 96px padding on the outer grid did **not** extend the grid row's sticky containing block; Chapter 06 still exits at 42px. Do not describe the end-padding polish as passed.
-- **Loader:** 2,642 ms in the final production capture.
-- **Browser diagnostics:** zero console errors, page errors, request failures or HTTP 5xx responses.
-- **Repository hygiene and secret scan:** repository public; `.env.local` ignored; worktree clean after capture. Requested high-confidence patterns (`sk-`, `gsk_`, `AIza`, authenticated `postgres://` / `postgresql://` URIs) had no matches across 83 fetched commits dated 21–24 Dec 2026; documented `.env.example` placeholders excluded. Dec 26 is future-dated relative to this checkpoint, so it is not part of the available history window.
-- **Evaluation:** retain the measured **11/25** result. No benchmark improvement is claimed.
-- **Protected scope:** `/mcp`, `/api/eval/token`, policy engine, confirmation transaction, model defaults, `maxDuration=90`, and evaluation scripts remain untouched.
+The 18/25 snapshot is the result being published for this release. It is not represented as 25/25, a clean acceptance pass or a guarantee of bug-free model behaviour.
+
+Earlier visual smoke runs inadvertently created seven synthetic QA users, profiles, sessions and 14 conversations in Production Neon. A read-only audit found zero carts, confirmations or orders for those accounts. They have not been deleted; Production cleanup requires explicit approval. No Production migrations or real orders were performed.

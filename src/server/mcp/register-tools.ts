@@ -9,25 +9,40 @@ import { loadConversationConstraints, mcpRequestContext } from "./auth";
 import { normalizeAllergens, type Diet } from "../db/dataset-map";
 import { withDbConnectionRetry } from "../db/retry";
 import type { EffectiveConstraints } from "../db/schema";
+import {
+  extractRequestConstraints,
+  mergeRequestConstraints,
+  type RequestConstraints,
+  type ToolConstraintsInput
+} from "../chat/request-constraints";
 
 const constraintsSchema = z.object({
-  diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).optional(),
-  exclude_allergens: z.array(z.string()).optional(),
-  max_total: z.number().int().nonnegative().optional(),
-  max_eta_minutes: z.number().int().positive().optional()
-}).optional();
+  diet: z.enum(["veg", "jain", "eggetarian", "nonveg"]).nullable().optional(),
+  exclude_allergens: z.array(z.string()).nullable().optional(),
+  max_total: z.number().int().nonnegative().nullable().optional(),
+  max_eta_minutes: z.number().int().positive().nullable().optional(),
+  max_dish_price: z.number().int().nonnegative().nullable().optional(),
+  jain_only: z.boolean().nullable().optional(),
+  spice_preference: z.enum(["spicy", "mild"]).nullable().optional(),
+  open_now: z.boolean().nullable().optional()
+}).nullable().optional();
 
 const restaurantSchema = z.object({
   id: z.string(), name: z.string(), cuisine: z.array(z.string()), rating: z.number(),
-  price_band: z.number(), eta_minutes: z.number(), is_open: z.boolean(), city: z.string(),
+  price_band: z.number(), eta_minutes: z.number(), is_open: z.boolean(),
+  is_orderable: z.boolean().optional(), city: z.string(),
   veg: z.boolean(), jain_friendly: z.boolean(), min_dish_price: z.number(),
   menu_preview: z.array(z.object({
     id: z.string(), name: z.string(), price: z.number(), veg_type: z.string(),
     jain_friendly: z.boolean(), spice_level: z.number(), allergens: z.array(z.string()),
     prep_time_minutes: z.number()
-  })).max(4)
+  })).max(3)
 });
-const searchOutput = z.object({ restaurants: z.array(restaurantSchema), count: z.number() });
+const searchOutput = z.object({
+  restaurants: z.array(restaurantSchema),
+  count: z.number(),
+  empty_reason: z.enum(["NO_MATCHING_DISHES", "ALL_MATCHING_CLOSED", "ETA_CONSTRAINT", "SEARCH_CONSTRAINTS"]).optional()
+});
 const menuOutput = z.object({
   restaurant: z.object({
     id: z.string(), name: z.string(), cuisine: z.array(z.string()), rating: z.number(),
@@ -36,9 +51,11 @@ const menuOutput = z.object({
   dishes: z.array(z.object({
     id: z.string(), name: z.string(), price: z.number(), veg: z.boolean(), veg_type: z.string(),
     jain_friendly: z.boolean(), eggetarian: z.boolean(), spice_level: z.number(),
-    allergens: z.array(z.string()), prep_time_minutes: z.number(), compatible_with_profile: z.boolean()
+    allergens: z.array(z.string()), prep_time_minutes: z.number(),
+    allowed: z.boolean(), blocked_by: z.array(z.enum(["DIET_VIOLATION", "ALLERGEN_CONFLICT"])),
+    compatible_with_profile: z.boolean()
   })),
-  is_orderable: z.boolean(), closed_reason: z.string().nullable()
+  is_orderable: z.boolean(), blocked_reason: z.enum(["RESTAURANT_CLOSED", "NOT_SERVICEABLE"]).nullable()
 });
 const cartOutput = z.object({
   cart: z.object({
@@ -56,6 +73,7 @@ const cartOutput = z.object({
     max_total: z.number().int().nonnegative().optional(),
     max_eta_minutes: z.number().int().positive().optional()
   }).nullable(),
+  eta_minutes: z.number().nullable(),
   is_orderable: z.boolean()
 });
 const previewOutput = z.object({
@@ -96,21 +114,40 @@ const cancelOutput = z.object({
 
 const rank: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
 
-async function contextForTool(ctx: unknown, current?: EffectiveConstraints) {
-  const context = await mcpRequestContext(ctx);
-  const saved = await loadConversationConstraints(context.userId, context.conversationId);
+export function resolveToolConstraints(
+  saved: EffectiveConstraints,
+  current?: ToolConstraintsInput
+): { constraints: EffectiveConstraints; requestConstraints: RequestConstraints } {
   const diets = [saved.diet, current?.diet].filter((value): value is Diet => Boolean(value));
   const diet = diets.sort((a, b) => rank[b] - rank[a])[0];
   const allergens = normalizeAllergens([...(saved.exclude_allergens ?? []), ...(current?.exclude_allergens ?? [])]);
-  return {
-    ...context,
-    constraints: {
-      ...(diet ? { diet } : {}),
-      exclude_allergens: allergens,
-      ...(current?.max_total !== undefined ? { max_total: current.max_total } : saved.max_total !== undefined ? { max_total: saved.max_total } : {}),
-      ...(current?.max_eta_minutes !== undefined ? { max_eta_minutes: current.max_eta_minutes } : saved.max_eta_minutes !== undefined ? { max_eta_minutes: saved.max_eta_minutes } : {})
-    } satisfies EffectiveConstraints
+  const maxTotal = current?.max_total ?? saved.max_total;
+  const maxEta = current?.max_eta_minutes ?? saved.max_eta_minutes;
+  const constraints: EffectiveConstraints = {
+    ...(diet ? { diet } : {}),
+    exclude_allergens: allergens,
+    ...(maxTotal !== undefined ? { max_total: maxTotal } : {}),
+    ...(maxEta !== undefined ? { max_eta_minutes: maxEta } : {})
   };
+  const requestConstraints = extractRequestConstraints({
+    ...current,
+    ...(maxTotal !== undefined ? { max_total: maxTotal } : {}),
+    ...(maxEta !== undefined ? { max_eta_minutes: maxEta } : {})
+  });
+  return { constraints, requestConstraints };
+}
+
+function sanitizeToolConstraints(current?: Record<string, unknown> | null): ToolConstraintsInput | undefined {
+  if (!current) return undefined;
+  const clean = Object.fromEntries(Object.entries(current).filter(([, value]) => value !== null && value !== undefined));
+  return clean as ToolConstraintsInput;
+}
+
+async function contextForTool(ctx: unknown, current?: Record<string, unknown> | null) {
+  const context = await mcpRequestContext(ctx);
+  const saved = await loadConversationConstraints(context.userId, context.conversationId);
+  const resolved = resolveToolConstraints(saved, sanitizeToolConstraints(current));
+  return { ...context, ...resolved };
 }
 
 function errorResult(error: unknown) {
@@ -139,20 +176,40 @@ function success(value: unknown) {
 export function registerTwiggyTools(server: McpServer): void {
   server.registerTool("search_restaurants", {
     title: "Search restaurants",
-    description: "Find policy-filtered restaurants; menu_preview provides compatible dish IDs. For broad requests such as spicy vegetarian food under ₹300, omit query and cuisine; use spice_preference to rank previews, max_dish_price for a per-dish ceiling, and constraints for profile/order limits. Use query only for a concrete dish or restaurant name. Never pass descriptive preferences as cuisine or strict filters. Add exact matches directly; call get_menu only if absent or full menu requested.",
+    description: "Find open, policy-filtered restaurants in the user's saved city; menu_preview provides compatible dish IDs. Closed restaurants are always excluded from search. For broad requests such as spicy vegetarian food under ₹300, omit query and cuisine; spice_preference='spicy' filters for restaurants with at least one compatible spicy dish (spice_level >= 4) and ranks those dishes first, while 'mild' ranks milder dishes first. Use max_dish_price for a per-dish ceiling and constraints for profile/order limits. Use query only for a concrete dish or restaurant name. When count is 0, inspect empty_reason (NO_MATCHING_DISHES, ALL_MATCHING_CLOSED, ETA_CONSTRAINT, SEARCH_CONSTRAINTS) before explaining why.",
     inputSchema: z.object({
-      query: z.string().max(120).optional(), city: z.string().max(80).optional(),
-      cuisine: z.string().max(80).optional(), veg_only: z.boolean().optional(),
-      max_dish_price: z.number().int().nonnegative().optional(), min_rating: z.number().min(0).max(5).optional(),
-      max_eta_minutes: z.number().int().positive().optional(),
-      spice_preference: z.enum(["spicy", "mild"]).optional(), open_now: z.boolean().optional(),
-      limit: z.number().int().min(1).max(25).optional(), constraints: constraintsSchema
+      query: z.string().max(120).nullable().optional(), city: z.string().max(80).nullable().optional(),
+      cuisine: z.string().max(80).nullable().optional(), veg_only: z.boolean().nullable().optional(),
+      max_dish_price: z.number().int().nonnegative().nullable().optional(), min_rating: z.number().min(0).max(5).nullable().optional(),
+      max_eta_minutes: z.number().int().positive().nullable().optional(),
+      spice_preference: z.enum(["spicy", "mild"]).nullable().optional(), open_now: z.boolean().nullable().optional(),
+      limit: z.number().int().min(1).max(25).nullable().optional(), constraints: constraintsSchema
     }),
     outputSchema: searchOutput
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await withDbConnectionRetry(() => searchRestaurants(c.userId, { ...input, constraints: c.constraints })));
+      const requestConstraints = mergeRequestConstraints(c.requestConstraints, {
+        max_dish_price: input.max_dish_price ?? undefined,
+        max_eta_minutes: input.max_eta_minutes ?? undefined,
+        spice_preference: input.spice_preference ?? undefined,
+        ...(input.open_now === true ? { open_now: true } : {})
+      });
+      return success(await withDbConnectionRetry(() => searchRestaurants(c.userId, {
+        ...input,
+        query: input.query ?? undefined,
+        city: input.city ?? undefined,
+        cuisine: input.cuisine ?? undefined,
+        limit: input.limit ?? undefined,
+        min_rating: input.min_rating ?? undefined,
+        max_dish_price: requestConstraints.max_dish_price,
+        max_eta_minutes: requestConstraints.max_eta_minutes,
+        spice_preference: requestConstraints.spice_preference,
+        open_now: requestConstraints.open_now,
+        veg_only: input.veg_only === true || requestConstraints.jain_only === true ? true : undefined,
+        constraints: c.constraints,
+        request_constraints: requestConstraints
+      })));
     } catch (error) { return errorResult(error); }
   });
 
@@ -164,7 +221,7 @@ export function registerTwiggyTools(server: McpServer): void {
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await withDbConnectionRetry(() => getRestaurantMenu(c.userId, input.restaurant_id, c.constraints)));
+      return success(await withDbConnectionRetry(() => getRestaurantMenu(c.userId, input.restaurant_id, c.constraints, c.requestConstraints)));
     } catch (error) { return errorResult(error); }
   });
 
@@ -172,16 +229,20 @@ export function registerTwiggyTools(server: McpServer): void {
     title: "Add to cart",
     description: "Mutate the one-restaurant cart. Server enforces diet, allergens, city, budget and quantity.",
     inputSchema: z.object({
-      dish_id: z.string().min(1), quantity: z.number().int().min(1).max(20).optional(),
-      mode: z.enum(["add", "set", "remove", "replace"]).default("add"),
-      replace_dish_id: z.string().nullable().optional(), replace_cart: z.boolean().default(false),
+      dish_id: z.string().min(1), quantity: z.number().int().min(1).max(20).nullable().optional(),
+      mode: z.enum(["add", "set", "remove", "replace"]).nullable().optional(),
+      replace_dish_id: z.string().nullable().optional(), replace_cart: z.boolean().nullable().optional(),
       constraints: constraintsSchema
     }),
     outputSchema: cartOutput
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await addToCart(c.userId, { ...input, constraints: c.constraints }, c.conversationId));
+      return success(await addToCart(c.userId, {
+        ...input, quantity: input.quantity ?? undefined, mode: input.mode ?? "add",
+        replace_cart: input.replace_cart ?? false,
+        constraints: c.constraints, request_constraints: c.requestConstraints
+      }, c.conversationId));
     } catch (error) { return errorResult(error); }
   });
 
@@ -201,14 +262,14 @@ export function registerTwiggyTools(server: McpServer): void {
   }, async (input, ctx) => {
     try {
       const c = await contextForTool(ctx, input.constraints);
-      return success(await previewOrder(c.userId, c.constraints, c.conversationId));
+      return success(await previewOrder(c.userId, c.constraints, c.conversationId, c.requestConstraints));
     } catch (error) { return errorResult(error); }
   });
 
   server.registerTool("place_order", {
     title: "Place order",
     description: "Place only with a valid preview confirmation; a second high-value acknowledgement may be required.",
-    inputSchema: z.object({ confirmation_id: z.uuid(), confirm_high_value: z.boolean().optional() }),
+    inputSchema: z.object({ confirmation_id: z.string().min(1).max(64), confirm_high_value: z.boolean().nullable().optional() }),
     outputSchema: placeOutput
   }, async (input, ctx) => {
     try { const c = await mcpRequestContext(ctx); return success(await placeOrder(c.userId, input.confirmation_id, input.confirm_high_value ?? false)); }

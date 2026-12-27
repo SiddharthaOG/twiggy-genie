@@ -92,7 +92,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
             </>}
             {error && <p role="alert" aria-live="polite" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
             {busy && <p role="status" aria-live="polite" className="text-sm text-[var(--tw-muted)]">{slow ? "Still securely creating your account…" : "One moment…"}</p>}
-            <Button type="submit" disabled={!hydrated || busy} className="w-full" tone="dark">{!hydrated ? "Loading form…" : busy ? "One moment…" : signup ? "Create account" : "Log in"} <span aria-hidden>→</span></Button>
+            <Button type="submit" disabled={!hydrated || busy} className="w-full" tone="accent">{!hydrated ? "Loading form…" : busy ? "One moment…" : signup ? "Create account" : "Log in"} <span aria-hidden>→</span></Button>
           </form>
           <p className="mt-6 text-sm text-[var(--tw-muted)]">{signup ? "Already have an account?" : "New to Twiggy Genie?"} <Link className="font-bold text-[var(--tw-espresso)] underline decoration-[var(--tw-action)] underline-offset-4" href={signup ? "/login" : "/signup"}>{signup ? "Log in" : "Create account"}</Link></p>
         </div>

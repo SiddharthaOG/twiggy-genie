@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { INITIAL_CANCEL_STATE, reduceCancelState } from "@/components/orders/cancel-state";
 
 export type OrderSnapshot = {
   order_id: string;
@@ -16,9 +17,21 @@ export type OrderSnapshot = {
   restaurant: { id?: string; name: string } | null;
 };
 
+export function orderStatusToneClass(status: string): string {
+  const normalized = status.toUpperCase();
+  if (normalized === "DELIVERED" || normalized === "CONFIRMED" || normalized === "ACCEPTED") {
+    return "bg-[var(--tw-basil)]/12 text-[var(--tw-basil)]";
+  }
+  if (normalized === "CANCELLED" || normalized === "CANCELED" || normalized === "FAILED" || normalized === "REJECTED") {
+    return "bg-[var(--tw-tomato)]/12 text-[var(--tw-tomato)]";
+  }
+  return "bg-[var(--tw-saffron)]/22 text-[var(--tw-espresso)]";
+}
+
 export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
   const [data, setData] = useState(order);
   const [busy, setBusy] = useState<"track" | "cancel" | null>(null);
+  const [cancelState, setCancelState] = useState(INITIAL_CANCEL_STATE);
   const [error, setError] = useState("");
 
   async function loadLatest() {
@@ -29,6 +42,7 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
   }
 
   async function track() {
+    if (busy !== null) return;
     setBusy("track");
     setError("");
     try {
@@ -41,15 +55,20 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
   }
 
   async function cancel() {
+    if (busy !== null || !data.can_cancel) return;
+    setCancelState((prev) => reduceCancelState(prev, { type: "SUBMIT" }, data.can_cancel));
     setBusy("cancel");
     setError("");
     try {
       const response = await fetch("/api/orders/" + data.order_id, { method: "DELETE" });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) throw new Error(body.error?.message ?? "Could not cancel this order.");
+      setCancelState((prev) => reduceCancelState(prev, { type: "SUCCESS" }, data.can_cancel));
       await loadLatest();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not cancel this order.");
+      const message = cause instanceof Error ? cause.message : "Could not cancel this order.";
+      setCancelState((prev) => reduceCancelState(prev, { type: "FAIL", message }, data.can_cancel));
+      setError(message);
     } finally {
       setBusy(null);
     }
@@ -63,7 +82,7 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
           <h3 className="display-font mt-1 text-2xl">{data.restaurant?.name ?? "Your order"}</h3>
           <p className="mt-1 text-[10px] text-[var(--tw-muted)]">Order ID: {data.order_id}</p>
         </div>
-        <span data-testid="order-status" className="rounded-full bg-[var(--tw-basil)]/10 px-3 py-1 text-[10px] font-bold text-[var(--tw-basil)]">
+        <span data-testid="order-status" className={"rounded-full px-3 py-1 text-[10px] font-bold " + orderStatusToneClass(data.status)}>
           {data.status.replaceAll("_", " ")}
         </span>
       </div>
@@ -88,23 +107,55 @@ export function PlacedOrderCard({ order }: { order: OrderSnapshot }) {
       {data.timeline.length > 0 && (
         <div className="tw-order-timeline mt-3 flex flex-wrap gap-x-2 gap-y-2 text-[10px]">
           {data.timeline.map((step) => (
-            <span key={step.status} className="tw-order-timeline-step"><span aria-hidden="true">â—</span>{step.status.replaceAll("_", " ")}</span>
+            <span key={step.status} className="tw-order-timeline-step">
+              <span aria-hidden="true">●</span>
+              {step.status.replaceAll("_", " ")}
+            </span>
           ))}
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button tone="dark" onClick={() => void track()} disabled={busy !== null}>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button tone="accent" onClick={() => void track()} disabled={busy !== null}>
           {busy === "track" ? "Refreshing…" : "Track order →"}
         </Button>
-        <Button data-testid="cancel-order" tone="outline" onClick={() => void cancel()} disabled={busy !== null || !data.can_cancel}>
-          {busy === "cancel" ? "Cancelling…" : "Cancel order"}
-        </Button>
-        <Link href={"/orders/" + data.order_id} className="inline-flex items-center px-2 text-xs font-semibold underline underline-offset-4">
+
+        {!cancelState.confirming ? (
+          <Button
+            data-testid="cancel-order"
+            tone="outline"
+            onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "REQUEST_CONFIRM" }, data.can_cancel))}
+            disabled={busy !== null || !data.can_cancel}
+          >
+            Cancel?
+          </Button>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Confirm order cancellation">
+            <Button
+              data-testid="confirm-cancel-order"
+              tone="dark"
+              className="bg-[var(--tw-tomato)] text-white hover:brightness-95"
+              onClick={() => void cancel()}
+              disabled={busy !== null}
+            >
+              {busy === "cancel" ? "Cancelling…" : "Yes, cancel"}
+            </Button>
+            <Button
+              data-testid="abort-cancel-order"
+              tone="outline"
+              onClick={() => setCancelState((prev) => reduceCancelState(prev, { type: "ABORT" }, data.can_cancel))}
+              disabled={busy !== null}
+            >
+              Keep order
+            </Button>
+          </div>
+        )}
+
+        <Link href={"/orders/" + data.order_id} className="inline-flex min-h-11 items-center px-2 text-xs font-semibold underline underline-offset-4">
           Order details
         </Link>
       </div>
-      {error && <p role="alert" className="mt-3 text-xs text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-xs text-[var(--tw-tomato)]">{error}</p>}
     </section>
   );
 }

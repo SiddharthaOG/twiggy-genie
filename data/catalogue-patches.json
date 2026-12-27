@@ -1,0 +1,14 @@
+[
+  {
+    "id": "D3001",
+    "restaurant_id": "R093",
+    "name": "Hyderabadi Chicken Biryani",
+    "veg_type": "nonveg",
+    "jain_friendly": false,
+    "spice_level": 4,
+    "allergens": [],
+    "price": 228,
+    "prep_minutes": 15,
+    "rating": 4.1
+  }
+]
