@@ -5,6 +5,7 @@ import { type UIMessage } from "ai";
 import { DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { CartPanel } from "@/components/cart/cart-panel";
+import { useBackground } from "@/components/ui/background-provider";
 import { Button } from "@/components/ui/button";
 import { ConstraintChip } from "@/components/ui/constraint-chip";
 import { completedCartToolKey } from "./cart-tool-invalidation";
@@ -315,6 +316,11 @@ function ChatWorkspace({
     .find((part) => part.type === "data-server-guardrail" && part.data?.kind === "confirmation" && part.data.preview), [messages]);
   const serverPreview = serverPreviewPart?.id === dismissedPreviewId ? null : serverPreviewPart?.data?.preview ?? null;
   const shownPreview = preview ?? serverPreview;
+  const { setPreviewActive } = useBackground();
+  useEffect(() => {
+    setPreviewActive(Boolean(shownPreview));
+    return () => setPreviewActive(false);
+  }, [shownPreview, setPreviewActive]);
   const handleApprove = useCallback(async () => {
     if (await onApprove()) setDismissedPreviewId(serverPreviewPart?.id ?? null);
   }, [onApprove, serverPreviewPart]);
