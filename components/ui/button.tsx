@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode, MouseEventHandler } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
+import { motion } from "motion/react";
 
 type Props = {
   children: ReactNode;
@@ -36,7 +37,7 @@ export function Button({
   motionEnabled = true,
   ...props
 }: Props) {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   return (
     <motion.button
       type={type}

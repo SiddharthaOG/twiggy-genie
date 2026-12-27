@@ -10,7 +10,7 @@ import {
   type ReactNode
 } from "react";
 import { usePathname } from "next/navigation";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 import {
   normalizePointer,
   resolveBackgroundMode,
@@ -45,7 +45,7 @@ export function useBackground(): BackgroundContextValue {
  */
 export function BackgroundProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const reduceMotion = Boolean(useReducedMotion());
+  const reduceMotion = usePrefersReducedMotion();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preloading, setPreloading] = useState(false);
 

@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * One combined production visual capture and authenticated acceptance pass.
  * Run once after release: node scripts/design-capture.cjs

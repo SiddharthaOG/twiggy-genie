@@ -30,7 +30,7 @@ export function AmbientBackdrop() {
         style={{
           opacity: profile.orbOpacity,
           ["--tw-orb-shift" as string]: `${orbShift}px`,
-          background:
+          backgroundImage:
             "radial-gradient(circle at 40% 40%, rgba(246, 179, 61, 0.22), rgba(243, 232, 215, 0.08) 58%, transparent 72%)"
         }}
       />
@@ -39,7 +39,7 @@ export function AmbientBackdrop() {
         style={{
           opacity: profile.orbOpacity * 0.82,
           ["--tw-orb-shift" as string]: `${-orbShift * 0.8}px`,
-          background:
+          backgroundImage:
             "radial-gradient(circle at 55% 45%, rgba(46, 125, 91, 0.14), rgba(247, 235, 221, 0.06) 60%, transparent 75%)"
         }}
       />

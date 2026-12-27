@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
+import { AnimatePresence, motion, useScroll, useSpring, useTransform } from "motion/react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { ConstraintChip } from "@/components/ui/constraint-chip";
 import { FloatingNav } from "@/components/ui/app-nav";
+import { usePrefersReducedMotion } from "@/components/ui/use-prefers-reduced-motion";
 
 const MARKETING_LINKS = [
   { href: "#process", label: "The process", key: "process" },
@@ -142,7 +143,7 @@ function ProcessFrame({ stepIndex }: { stepIndex: number }) {
 }
 
 function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: number }) {
-  const reduced = useReducedMotion();
+  const reduced = usePrefersReducedMotion();
   return (
     <motion.div
       initial={reduced ? false : { opacity: 0, y: 22 }}
@@ -155,17 +156,15 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
   );
 }
 
-// Set true once authentic photography is added at:
-//   public/editorial/hero-paneer.webp
-//   public/editorial/table-biryani.webp
-const HAS_EDITORIAL_HERO_ASSET = false;
-const HAS_EDITORIAL_BANNER_ASSET = false;
+// Local editorial assets are bundled and served from public/editorial.
+const HAS_EDITORIAL_HERO_ASSET = true;
+const HAS_EDITORIAL_BANNER_ASSET = true;
 
 export default function HomePage() {
   const [activeStep, setActiveStep] = useState(0);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const qualityRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll();
   const progressScaleX = useSpring(scrollYProgress, { stiffness: 280, damping: 32, restDelta: 0.001 });
@@ -254,11 +253,11 @@ export default function HomePage() {
             <div className="tw-hero-photo-fallback relative aspect-[4/3] w-full overflow-hidden">
               {HAS_EDITORIAL_HERO_ASSET && !heroImgFailed ? (
                 <Image
-                  src="/editorial/hero-paneer.webp"
-                  alt="Charred paneer tikka and warm garlic naan served on matte stoneware plates in golden evening light"
+                  src="/editorial/hero-paneer.jpg"
+                  alt="Rich paneer butter masala simmered in a warm tomato-spice gravy"
                   fill
                   priority
-                  sizes="(max-width: 1024px) 100vw, 560px"
+                  sizes="(max-width: 1024px) 100vw, 600px"
                   className="object-cover"
                   onError={() => setHeroImgFailed(true)}
                 />
@@ -428,7 +427,7 @@ export default function HomePage() {
         <div className="pointer-events-none absolute inset-0 opacity-30">
           {HAS_EDITORIAL_BANNER_ASSET && !bannerImgFailed && (
             <Image
-              src="/editorial/table-biryani.webp"
+              src="/editorial/table-biryani.jpg"
               alt=""
               fill
               sizes="100vw"
