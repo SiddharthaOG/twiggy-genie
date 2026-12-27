@@ -256,6 +256,7 @@ export function DiscoveryPanel() {
                   <DishRow
                     key={dish.id}
                     dish={dish}
+                    restaurantCuisines={menu.restaurant.cuisine}
                     orderable={menu.is_orderable}
                     adding={addingDishId === dish.id}
                     onAdd={(dishId, qty) => void handleAddDish(dishId, qty)}
