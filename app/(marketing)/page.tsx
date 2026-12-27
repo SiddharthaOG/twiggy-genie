@@ -158,8 +158,8 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
 // Set true once authentic photography is added at:
 //   public/editorial/hero-paneer.webp
 //   public/editorial/table-biryani.webp
-const HAS_EDITORIAL_HERO_ASSET = false;
-const HAS_EDITORIAL_BANNER_ASSET = false;
+const HAS_EDITORIAL_HERO_ASSET = true;
+const HAS_EDITORIAL_BANNER_ASSET = true;
 
 export default function HomePage() {
   const [activeStep, setActiveStep] = useState(0);
@@ -248,11 +248,11 @@ export default function HomePage() {
             <div className="tw-hero-photo-fallback relative aspect-[4/3] w-full overflow-hidden">
               {HAS_EDITORIAL_HERO_ASSET && !heroImgFailed ? (
                 <Image
-                  src="/editorial/hero-paneer.webp"
-                  alt="Charred paneer tikka and warm garlic naan served on matte stoneware plates in golden evening light"
+                  src="/editorial/hero-paneer.jpg"
+                  alt="Rich paneer butter masala simmered in a warm tomato-spice gravy"
                   fill
                   priority
-                  sizes="(max-width: 1024px) 100vw, 560px"
+                  sizes="(max-width: 1024px) 100vw, 600px"
                   className="object-cover"
                   onError={() => setHeroImgFailed(true)}
                 />
@@ -417,7 +417,7 @@ export default function HomePage() {
         <div className="pointer-events-none absolute inset-0 opacity-30">
           {HAS_EDITORIAL_BANNER_ASSET && !bannerImgFailed && (
             <Image
-              src="/editorial/table-biryani.webp"
+              src="/editorial/table-biryani.jpg"
               alt=""
               fill
               sizes="100vw"
