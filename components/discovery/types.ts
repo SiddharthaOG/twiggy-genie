@@ -35,6 +35,8 @@ export type MenuDish = {
   spice_level: string;
   allergens: string[];
   prep_time_minutes: number;
+  allowed: boolean;
+  blocked_by: Array<"DIET_VIOLATION" | "ALLERGEN_CONFLICT">;
   compatible_with_profile: boolean;
 };
 
@@ -50,5 +52,5 @@ export type RestaurantMenuPayload = {
   };
   dishes: MenuDish[];
   is_orderable: boolean;
-  closed_reason: string | null;
+  blocked_reason: "RESTAURANT_CLOSED" | "NOT_SERVICEABLE" | null;
 };

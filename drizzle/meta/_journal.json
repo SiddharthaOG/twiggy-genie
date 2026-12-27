@@ -43,6 +43,20 @@
       "when": 1798261000000,
       "tag": "0005_typed_clarification_state",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798370000000,
+      "tag": "0006_canonical_peanut_allergen",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798370000001,
+      "tag": "0007_profile_city_centres",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,10 @@ async function main() {
 
   const rawRestaurants = readJson<DatasetRestaurant[]>("restaurants.json");
   const rawDishes = readJson<DatasetDish[]>("dishes.json");
+  // Keep challenge source data immutable; deterministic local corrections live
+  // in a separate, versioned supplement applied after the official archive.
+  const supplementalDishes = JSON.parse(await readFile(resolve("data/catalogue-patches.json"), "utf8")) as DatasetDish[];
+  const allDishes = [...rawDishes, ...supplementalDishes];
   const intents = readJson<unknown[]>("intents.json");
   if (rawRestaurants.length !== 120 || rawDishes.length !== 3000 || intents.length !== 40) {
     throw new Error(`Unexpected dataset counts: restaurants=${rawRestaurants.length}, dishes=${rawDishes.length}, intents=${intents.length}`);
@@ -40,7 +44,7 @@ async function main() {
   });
 
   const validRestaurantIds = new Set(restaurantRows.map((r) => r.id));
-  const dishRows = rawDishes.map((d) => {
+  const dishRows = allDishes.map((d) => {
     if (!validRestaurantIds.has(d.restaurant_id)) throw new Error(`Dish ${d.id} references missing restaurant ${d.restaurant_id}`);
     if (!["veg", "egg", "nonveg"].includes(d.veg_type)) throw new Error(`Dish ${d.id} has unknown veg_type`);
     if (!Array.isArray(d.allergens)) throw new Error(`Dish ${d.id} has unknown allergen data; refusing unsafe seed`);
@@ -67,7 +71,8 @@ async function main() {
 
   const report = {
     seededAt: new Date().toISOString(), archiveBytes: archive.byteLength,
-    restaurants: restaurantRows.length, dishes: dishRows.length, intents: intents.length,
+    restaurants: restaurantRows.length, dishes: dishRows.length, officialDishes: rawDishes.length,
+    supplementalDishes: supplementalDishes.length, intents: intents.length,
     cities: [...new Set(restaurantRows.map((r) => r.city))].sort(),
     closedRestaurants: restaurantRows.filter((r) => !r.isOpen).length,
     explicitEmptyAllergenLists: rawDishes.filter((d) => d.allergens.length === 0).length,

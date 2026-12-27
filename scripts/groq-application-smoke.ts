@@ -5,12 +5,14 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { getDb, getSqlClient } from "../src/server/db/client";
-import { users } from "../src/server/db/schema";
+import { apiTokens, users } from "../src/server/db/schema";
+import { hashOpaqueToken } from "../src/server/auth/tokens";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { createGenieMcpClient } from "../src/server/chat/mcp-client";
 
 const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
 const createdUserIds: string[] = [];
+const createdEvalTokens: string[] = [];
 
 type McpResult = {
   isError?: boolean;
@@ -39,6 +41,7 @@ async function mintEvalClient(profile: {
   assert.equal(response.status, 200, "Eval token endpoint should mint a token.");
   const body = await response.json() as { token: string };
   assert.ok(body.token, "Eval token response should contain a bearer token.");
+  createdEvalTokens.push(body.token);
   const client = await createMCPClient({
     transport: {
       type: "http",
@@ -372,12 +375,17 @@ main().catch(error => {
   console.error("GROQ_APPLICATION_SMOKE_FAILED:", error instanceof Error ? error.message : "unknown");
   process.exitCode = 1;
 }).finally(async () => {
-  if (!createdUserIds.length) return;
+  if (!createdUserIds.length && !createdEvalTokens.length) return;
   try {
     const db = getDb();
-    await db.delete(users).where(inArray(users.id, createdUserIds));
+    const evalTokenHashes = createdEvalTokens.map(hashOpaqueToken);
+    const evalTokenRows = evalTokenHashes.length
+      ? await db.select({ userId: apiTokens.userId }).from(apiTokens).where(inArray(apiTokens.tokenHash, evalTokenHashes))
+      : [];
+    const allUserIds = [...new Set([...createdUserIds, ...evalTokenRows.map(row => row.userId)])];
+    if (allUserIds.length) await db.delete(users).where(inArray(users.id, allUserIds));
     await getSqlClient().end({ timeout: 5 });
-    console.error("SMOKE_CLEANUP: removed " + createdUserIds.length + " synthetic users and cascaded test state.");
+    console.error("SMOKE_CLEANUP: removed " + allUserIds.length + " synthetic users, including " + createdEvalTokens.length + " evaluation token users, and cascaded test state.");
   } catch (error) {
     console.error("SMOKE_CLEANUP_FAILED:", error instanceof Error ? error.message : "unknown");
     process.exitCode = 1;

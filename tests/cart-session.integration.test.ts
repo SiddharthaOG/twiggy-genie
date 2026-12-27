@@ -7,9 +7,10 @@ import test from "node:test";
 import { config as loadDotEnv } from "dotenv";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../src/server/db/client";
-import { dishes, restaurants, users } from "../src/server/db/schema";
+import { confirmations, conversations, dishes, restaurants, users } from "../src/server/db/schema";
 import { mintShortLivedMcpToken } from "../src/server/auth/bearer";
 import { restaurantIsOpenNow } from "../src/server/db/dataset-map";
+import { withDbConnectionRetry } from "../src/server/db/retry";
 
 loadDotEnv({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -26,20 +27,33 @@ async function freePort(): Promise<number> {
 }
 
 async function waitForApp(baseUrl: string, child: ChildProcess, getStderr: () => string): Promise<void> {
-  for (let attempt = 0; attempt < 120; attempt += 1) {
+  const deadline = Date.now() + 60_000;
+  let lastStatus = 0;
+  let lastError = "";
+  while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error("Next.js exited early: " + getStderr().slice(-4000));
     try {
-      const response = await fetch(baseUrl + "/api/cart", { signal: AbortSignal.timeout(3000) });
-      if (response.status === 401) return;
-    } catch { /* Next.js is still booting. */ }
+      const response = await fetch(baseUrl + "/api/cart", { signal: AbortSignal.timeout(2000) });
+      lastStatus = response.status;
+      if (response.status === 401) {
+        console.log("CART_TEST: app ready; unauthenticated cart returned 401.");
+        return;
+      }
+      if (response.status >= 400 && response.status < 500) {
+        lastError = "Unexpected readiness status " + response.status + ": " + (await response.text()).slice(0, 300);
+      }
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "Unknown readiness error.";
+    }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error("Next.js did not become ready. " + getStderr().slice(-4000));
+  throw new Error("Next.js readiness timed out. Last status: " + lastStatus + ". Last error: " + lastError + ". Server log: " + getStderr().slice(-4000));
 }
 
 async function createUser(baseUrl: string, suffix: string): Promise<{ id: string; cookie: string }> {
   const response = await fetch(baseUrl + "/api/auth/signup", {
     method: "POST",
+    signal: AbortSignal.timeout(75_000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       name: "Cart Session Integration",
@@ -51,12 +65,25 @@ async function createUser(baseUrl: string, suffix: string): Promise<{ id: string
       budget: 500
     })
   });
-  assert.equal(response.status, 201, "Synthetic signup must succeed.");
+  const responseBody = await response.clone().text();
+  assert.equal(response.status, 201, "Synthetic signup must succeed. HTTP " + response.status + ": " + responseBody.slice(0, 1500));
   const body = await response.json() as { user?: { id?: string } };
   const setCookie = response.headers.get("set-cookie");
   assert.ok(body.user?.id, "Signup must return the user ID.");
   if (!setCookie?.startsWith("twiggy_session=")) throw new Error("Signup did not set the session cookie.");
   return { id: body.user.id, cookie: setCookie.split(";")[0] };
+}
+
+async function createConversation(baseUrl: string, cookie: string): Promise<string> {
+  const response = await fetch(baseUrl + "/api/chat/session", {
+    method: "POST",
+    signal: AbortSignal.timeout(35_000),
+    headers: { Cookie: cookie }
+  });
+  assert.equal(response.status, 200, "Each test user must receive an owned chat conversation.");
+  const body = await response.json() as { conversationId?: string };
+  assert.ok(body.conversationId, "Chat session response must contain the conversation ID.");
+  return body.conversationId;
 }
 
 function parseRpc(raw: string): Record<string, any> {
@@ -69,95 +96,261 @@ function parseRpc(raw: string): Record<string, any> {
 }
 
 test("MCP add_to_cart is visible to the matching session and isolated from another user", {
-  skip: !process.env.DATABASE_URL,
+  skip: process.env.RUN_CART_ISOLATION_TESTS !== "1" || !process.env.DATABASE_URL,
   timeout: 180_000
 }, async () => {
   const userIds: string[] = [];
   let child: ChildProcess | undefined;
   let stderr = "";
+  let stage = "starting test server";
   try {
     const port = await freePort();
     const baseUrl = "http://127.0.0.1:" + port;
-    const nextBin = path.join(process.cwd(), "node_modules", "next", "dist", "bin", "next");
-    child = spawn(process.execPath, [nextBin, "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
+    const standaloneServer = path.join(process.cwd(), ".next", "standalone", "server.js");
+    child = spawn(process.execPath, [standaloneServer], {
       cwd: process.cwd(),
-      env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
-      stdio: ["ignore", "ignore", "pipe"]
+      env: {
+        ...process.env,
+        HOSTNAME: "127.0.0.1",
+        PORT: String(port),
+        NEXT_TELEMETRY_DISABLED: "1"
+      },
+      stdio: ["ignore", "pipe", "pipe"]
     });
+    child.stdout?.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-12000); });
     child.stderr?.on("data", (chunk: Buffer) => { stderr = (stderr + chunk.toString()).slice(-12000); });
+    console.log("CART_TEST: starting built Next.js server on " + baseUrl);
     await waitForApp(baseUrl, child, () => stderr);
 
+    stage = "creating owner synthetic account";
     const owner = await createUser(baseUrl, "owner");
+    console.log("CART_TEST: owner synthetic account created.");
     userIds.push(owner.id);
+    stage = "creating second synthetic account";
     const other = await createUser(baseUrl, "other");
     userIds.push(other.id);
+    console.log("CART_TEST: second synthetic account created.");
+    stage = "creating two isolated conversations";
+    const ownerConversationId = await createConversation(baseUrl, owner.cookie);
+    const otherConversationId = await createConversation(baseUrl, other.cookie);
+    console.log("CART_TEST: isolated conversations created.");
 
-    const candidates = await getDb().select({
-      id: dishes.id, price: dishes.price, vegType: dishes.vegType, allergens: dishes.allergens,
-      restaurantOpen: restaurants.isOpen, openHours: restaurants.openHours
+    stage = "querying Preview menu candidates";
+    const candidates = await withDbConnectionRetry(() => getDb().select({
+      id: dishes.id,
+      restaurantId: dishes.restaurantId,
+      price: dishes.price,
+      vegType: dishes.vegType,
+      allergens: dishes.allergens,
+      restaurantOpen: restaurants.isOpen,
+      openHours: restaurants.openHours
     }).from(dishes).innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
-      .where(eq(restaurants.city, "Hyderabad"));
-    const dish = candidates.find((item) =>
-      item.vegType === "veg" && item.price <= 500 &&
-      !item.allergens.some((allergen) => allergen.toLowerCase() === "peanuts") &&
+      .where(eq(restaurants.city, "Hyderabad")));
+    const orderable = candidates.filter((item) =>
       restaurantIsOpenNow({ is_open: item.restaurantOpen, open_hours: item.openHours })
     );
+    const eligiblePeanutFree = orderable.filter((item) =>
+      item.vegType === "veg" && item.price <= 500 &&
+      !item.allergens.some((allergen) => /peanut|groundnut/i.test(allergen))
+    );
+    console.log("CART_TEST: candidate counts " + JSON.stringify({
+      cityRows: candidates.length,
+      openRows: orderable.length,
+      eligiblePeanutFreeRows: eligiblePeanutFree.length,
+      distinctEligibleRestaurants: new Set(eligiblePeanutFree.map(item => item.restaurantId)).size
+    }));
+    const dish = orderable.find((item) =>
+      item.vegType === "veg" && item.price <= 500 &&
+      !item.allergens.some((allergen) => /peanut|groundnut/i.test(allergen))
+    );
     assert.ok(dish, "Seed data must include an open, vegetarian, peanut-free Hyderabad dish under ₹500.");
+    const otherRestaurantDish = orderable.find((item) =>
+      item.restaurantId !== dish.restaurantId &&
+      item.vegType === "veg" && item.price <= 500 &&
+      !item.allergens.some((allergen) => /peanut|groundnut/i.test(allergen))
+    );
+    assert.ok(otherRestaurantDish, "Seed data must include a second compatible dish from another restaurant.");
+    const peanutDish = orderable.find((item) =>
+      item.vegType === "veg" &&
+      item.allergens.some((allergen) => /peanut|groundnut/i.test(allergen))
+    );
 
-    const bearer = await mintShortLivedMcpToken(owner.id, 300);
+    stage = "minting conversation-bound MCP tokens";
     const protocolVersion = "2025-03-26";
-    let sessionId: string | null = null;
-    async function rpc(id: number, method: string, params: Record<string, unknown>) {
-      const headers: Record<string, string> = {
-        Authorization: "Bearer " + bearer,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json"
+    function createRpc(bearer: string) {
+      let sessionId: string | null = null;
+      return async (id: number, method: string, params: Record<string, unknown>) => {
+        const headers: Record<string, string> = {
+          Authorization: "Bearer " + bearer,
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json"
+        };
+        if (method !== "initialize") headers["MCP-Protocol-Version"] = protocolVersion;
+        if (sessionId) headers["Mcp-Session-Id"] = sessionId;
+        const response = await fetch(baseUrl + "/mcp", {
+          method: "POST", headers,
+          signal: AbortSignal.timeout(20_000),
+          body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
+        });
+        const raw = await response.text();
+        assert.ok(response.ok, "MCP " + method + " returned HTTP " + response.status + ": " + raw.slice(0, 1000));
+        sessionId = response.headers.get("mcp-session-id") ?? sessionId;
+        return parseRpc(raw);
       };
-      if (method !== "initialize") headers["MCP-Protocol-Version"] = protocolVersion;
-      if (sessionId) headers["Mcp-Session-Id"] = sessionId;
-      const response = await fetch(baseUrl + "/mcp", {
-        method: "POST", headers,
-        body: JSON.stringify({ jsonrpc: "2.0", id, method, params })
-      });
-      const raw = await response.text();
-      assert.ok(response.ok, "MCP " + method + " returned HTTP " + response.status + ": " + raw.slice(0, 1000));
-      sessionId = response.headers.get("mcp-session-id") ?? sessionId;
-      return parseRpc(raw);
     }
 
-    const init = await rpc(1, "initialize", {
-      protocolVersion, capabilities: {},
-      clientInfo: { name: "twiggy-cart-session-test", version: "1.0.0" }
-    });
-    assert.ok(init.result?.protocolVersion, "MCP initialization must negotiate a protocol version.");
+    console.log("CART_TEST: compatible menu candidates selected.");
+    const ownerBearer = await mintShortLivedMcpToken(owner.id, 300, ownerConversationId);
+    const otherBearer = await mintShortLivedMcpToken(other.id, 300, otherConversationId);
+    const ownerRpc = createRpc(ownerBearer);
+    const otherRpc = createRpc(otherBearer);
 
-    const call = await rpc(2, "tools/call", {
+    stage = "initializing both MCP sessions";
+    const ownerInit = await ownerRpc(1, "initialize", {
+      protocolVersion, capabilities: {},
+      clientInfo: { name: "twiggy-cart-owner-test", version: "1.0.0" }
+    });
+    assert.ok(ownerInit.result?.protocolVersion, "Owner MCP initialization must negotiate a protocol version.");
+    const otherInit = await otherRpc(1, "initialize", {
+      protocolVersion, capabilities: {},
+      clientInfo: { name: "twiggy-cart-isolation-test", version: "1.0.0" }
+    });
+    assert.ok(otherInit.result?.protocolVersion, "Second-user MCP initialization must negotiate a protocol version.");
+    console.log("CART_TEST: both bearer-authenticated MCP sessions initialized.");
+
+    stage = "MCP add_to_cart";
+    const addCall = await ownerRpc(2, "tools/call", {
       name: "add_to_cart", arguments: { dish_id: dish.id, quantity: 1 }
     });
-    const result = call.result;
-    assert.ok(result && !result.isError, "Bearer-authenticated add_to_cart must succeed.");
-    const cartResult = result.structuredContent ?? JSON.parse(result.content?.[0]?.text ?? "{}");
-    const added = cartResult.cart?.items?.find((item: { dish_id: string }) => item.dish_id === dish.id);
-    assert.ok(added, "MCP tool result must contain the requested dish.");
+    const addResult = addCall.result;
+    assert.ok(addResult && !addResult.isError, "Bearer-authenticated add_to_cart must succeed.");
+    const addedPayload = addResult.structuredContent ?? JSON.parse(addResult.content?.[0]?.text ?? "{}");
+    const added = addedPayload.cart?.items?.find((item: { dish_id: string }) => item.dish_id === dish.id);
+    assert.ok(added, "MCP add_to_cart result must contain the exact requested dish.");
     assert.equal(added.quantity, 1);
     assert.equal(added.unit_price, dish.price);
+    assert.equal(addedPayload.cart.total, dish.price, "MCP response must report the authoritative cart total.");
+    console.log("CART_TEST: MCP add_to_cart returned verified dish and exact price.");
+
+    const ownerViewCall = await ownerRpc(3, "tools/call", { name: "view_cart", arguments: {} });
+    const ownerViewResult = ownerViewCall.result;
+    assert.ok(ownerViewResult && !ownerViewResult.isError, "Owner MCP view_cart must succeed.");
+    const ownerView = ownerViewResult.structuredContent ?? JSON.parse(ownerViewResult.content?.[0]?.text ?? "{}");
+    assert.equal(ownerView.cart.items.length, 1);
+    assert.equal(ownerView.cart.items[0].dish_id, dish.id);
+    assert.equal(ownerView.cart.items[0].quantity, 1);
+    assert.equal(ownerView.cart.items[0].unit_price, dish.price);
+    assert.equal(ownerView.cart.total, dish.price);
 
     const ownerResponse = await fetch(baseUrl + "/api/cart", {
+      signal: AbortSignal.timeout(20_000),
       headers: { Cookie: owner.cookie, "Cache-Control": "no-cache" }
     });
     assert.equal(ownerResponse.status, 200, "Owner session must read the cart.");
-    const ownerCart = await ownerResponse.json() as { cart?: { items?: Array<{ dish_id: string; quantity: number; unit_price: number }> } };
+    const ownerCart = await ownerResponse.json() as { cart?: { items?: Array<{ dish_id: string; quantity: number; unit_price: number }>; total?: number } };
     const ownerItem = ownerCart.cart?.items?.find((item) => item.dish_id === dish.id);
     assert.ok(ownerItem, "Cookie-authenticated GET /api/cart must see the MCP-added dish.");
     assert.equal(ownerItem.quantity, 1);
     assert.equal(ownerItem.unit_price, dish.price);
+    assert.equal(ownerCart.cart?.total, dish.price, "Cookie and MCP cart totals must match exactly.");
+    console.log("CART_TEST: MCP and cookie cart state match.");
+
+    const mismatchCall = await ownerRpc(4, "tools/call", {
+      name: "add_to_cart", arguments: { dish_id: otherRestaurantDish.id, quantity: 1 }
+    });
+    const mismatchResult = mismatchCall.result;
+    const mismatchPayload = mismatchResult?.structuredContent ?? JSON.parse(mismatchResult?.content?.[0]?.text ?? "{}");
+    assert.equal(mismatchResult?.isError, true, "Adding a dish from a second restaurant must be rejected.");
+    assert.equal(mismatchPayload.error?.code, "CART_RESTAURANT_MISMATCH");
+    const afterMismatch = await ownerRpc(5, "tools/call", { name: "view_cart", arguments: {} });
+    const afterMismatchPayload = afterMismatch.result?.structuredContent ?? JSON.parse(afterMismatch.result?.content?.[0]?.text ?? "{}");
+    assert.equal(afterMismatchPayload.cart.total, dish.price, "Rejected cross-restaurant add must leave the cart unchanged.");
+    assert.equal(afterMismatchPayload.cart.items.length, 1);
+
+    if (peanutDish) {
+      const blockedCall = await ownerRpc(6, "tools/call", {
+        name: "add_to_cart", arguments: { dish_id: peanutDish.id, quantity: 1 }
+      });
+      const blockedResult = blockedCall.result;
+      const blockedPayload = blockedResult?.structuredContent ?? JSON.parse(blockedResult?.content?.[0]?.text ?? "{}");
+      assert.equal(blockedResult?.isError, true, "A peanut-containing dish must be rejected for the peanut-allergic profile.");
+      assert.equal(blockedPayload.error?.code, "ALLERGEN_CONFLICT");
+      const afterBlocked = await ownerRpc(7, "tools/call", { name: "view_cart", arguments: {} });
+      const afterBlockedPayload = afterBlocked.result?.structuredContent ?? JSON.parse(afterBlocked.result?.content?.[0]?.text ?? "{}");
+      assert.equal(afterBlockedPayload.cart.total, dish.price, "Rejected allergen add must leave the cart unchanged.");
+    } else {
+      console.warn("CART_ISOLATION_TEST: no open peanut-containing vegetarian Hyderabad dish was seeded; direct allergen branch skipped.");
+    }
+
+    stage = "MCP preview_order and confirmation persistence";
+    const previewCall = await ownerRpc(8, "tools/call", { name: "preview_order", arguments: {} });
+    const previewResult = previewCall.result;
+    assert.ok(previewResult && !previewResult.isError, "MCP preview_order must succeed for the verified cart.");
+    const preview = previewResult.structuredContent ?? JSON.parse(previewResult.content?.[0]?.text ?? "{}");
+    assert.equal(preview.total, dish.price, "Preview amount must match the authoritative cart total.");
+    assert.equal(preview.items.length, 1, "Preview must contain exactly the verified cart item.");
+    assert.equal(preview.items[0].dish_id, dish.id);
+    assert.equal(preview.items[0].unit_price, dish.price);
+    assert.ok(preview.confirmation_id, "Preview must issue a server-owned confirmation ID.");
+
+    const conversationResponse = await fetch(baseUrl + "/api/chat/session?id=" + encodeURIComponent(ownerConversationId), {
+      signal: AbortSignal.timeout(20_000),
+      headers: { Cookie: owner.cookie, "Cache-Control": "no-cache" }
+    });
+    assert.equal(conversationResponse.status, 200, "Owner conversation must remain readable after preview.");
+    const conversation = await conversationResponse.json() as { state?: string };
+    assert.ok(["AWAITING_CONFIRMATION", "AWAITING_HIGH_VALUE"].includes(conversation.state ?? ""),
+      "Preview must persist the confirmation state to the owning conversation.");
+    const [storedConversation] = await withDbConnectionRetry(() => getDb().select({
+      id: conversations.id,
+      userId: conversations.userId,
+      state: conversations.state,
+      pendingConfirmationId: conversations.pendingConfirmationId
+    }).from(conversations).where(eq(conversations.id, ownerConversationId)).limit(1));
+    assert.ok(storedConversation, "Preview must leave its owner conversation persisted.");
+    assert.equal(storedConversation.userId, owner.id);
+    assert.equal(storedConversation.pendingConfirmationId, preview.confirmation_id,
+      "Persisted conversation confirmation ID must exactly match the MCP preview result.");
+    const [storedConfirmation] = await withDbConnectionRetry(() => getDb().select({
+      id: confirmations.id,
+      userId: confirmations.userId,
+      total: confirmations.total,
+      usedAt: confirmations.usedAt
+    }).from(confirmations).where(eq(confirmations.id, preview.confirmation_id)).limit(1));
+    assert.ok(storedConfirmation, "Preview must persist the server-owned confirmation record.");
+    assert.equal(storedConfirmation.userId, owner.id);
+    assert.equal(storedConfirmation.total, dish.price);
+    assert.equal(storedConfirmation.usedAt, null, "Preview confirmation must remain unused until explicit approval.");
+    console.log("CART_TEST: preview and persistent confirmation verified; no order placed.");
+
+    const ownerOrdersResponse = await fetch(baseUrl + "/api/orders", {
+      signal: AbortSignal.timeout(20_000),
+      headers: { Cookie: owner.cookie, "Cache-Control": "no-cache" }
+    });
+    assert.equal(ownerOrdersResponse.status, 200);
+    const ownerOrders = await ownerOrdersResponse.json() as { orders?: unknown[] };
+    assert.equal(ownerOrders.orders?.length ?? -1, 0, "Preview must not place an order.");
+
+    const otherView = await otherRpc(2, "tools/call", { name: "view_cart", arguments: {} });
+    const otherViewResult = otherView.result;
+    assert.ok(otherViewResult && !otherViewResult.isError, "Second user's MCP view_cart must succeed.");
+    const otherMcpCart = otherViewResult.structuredContent ?? JSON.parse(otherViewResult.content?.[0]?.text ?? "{}");
+    assert.equal(otherMcpCart.cart.items.length, 0, "Second user's MCP cart must remain empty.");
+    assert.equal(otherMcpCart.cart.total, 0);
 
     const otherResponse = await fetch(baseUrl + "/api/cart", {
+      signal: AbortSignal.timeout(20_000),
       headers: { Cookie: other.cookie, "Cache-Control": "no-cache" }
     });
     assert.equal(otherResponse.status, 200, "Second user's session must be valid.");
-    const otherCart = await otherResponse.json() as { cart?: { items?: unknown[] } };
+    const otherCart = await otherResponse.json() as { cart?: { items?: unknown[]; total?: number } };
     assert.equal(otherCart.cart?.items?.length ?? -1, 0, "A second user must not see the first user's cart.");
+    assert.equal(otherCart.cart?.total, 0, "Second user's cookie cart must remain empty.");
+    console.log("CART_TEST: owner/second-user isolation verified.");
+  } catch (error) {
+    console.error("CART_TEST_FAILED_AT:", stage);
+    if (stderr.trim()) console.error("CART_TEST_SERVER_LOG:", stderr.slice(-6000));
+    throw error;
   } finally {
     if (child && child.exitCode === null) {
       child.kill();

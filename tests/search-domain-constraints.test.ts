@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import test from "node:test";
 import { evaluateSearchCandidates } from "../src/server/domain/search";
 import { assertDishAllowed, DomainError } from "../src/server/domain/policy";
@@ -45,7 +45,7 @@ test("non-matching low-rated restaurants do not corrupt ALL_MATCHING_CLOSED", ()
   const result = evaluateSearchCandidates({
     profile,
     rows: [
-      { ...openRestaurant, id: "closed-match", openHours: "11:00-23:00", rating: 4.5 },
+      { ...openRestaurant, id: "closed-match", isOpen: false, openHours: "11:00-23:00", rating: 4.5 },
       { ...openRestaurant, id: "unrelated-low-rating", name: "Cafe", cuisine: "Cafe", rating: 1 }
     ],
     menu: [dish({ restaurantId: "closed-match", name: "Paneer Biryani" })],
@@ -77,7 +77,7 @@ test("spicy ETA is calculated from a matching spicy dish, not a faster mild dish
     rows: [openRestaurant],
     menu: [
       dish({ id: "mild-fast", name: "Mild Paneer Biryani", spiceLevel: 0, prepMinutes: 2 }),
-      dish({ id: "spicy-slow", name: "Spicy Paneer Biryani", spiceLevel: 3, prepMinutes: 30 })
+      dish({ id: "spicy-slow", name: "Spicy Paneer Biryani", spiceLevel: 4, prepMinutes: 30 })
     ],
     input: { query: "Paneer Biryani", max_eta_minutes: 5, spice_preference: "spicy" },
     constraints: baseConstraints,

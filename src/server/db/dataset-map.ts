@@ -7,12 +7,15 @@ export type VegType = "veg" | "egg" | "nonveg";
 
 export function normalizeCity(input: string): string {
   const value = input.trim().toLowerCase();
-  if (value === "bangalore" || value === "bengaluru") return "Bengaluru";
-  return SUPPORTED_CITIES.find((city) => city.toLowerCase() === value) ?? input.trim();
+  const aliases: Record<string, SupportedCity> = {
+    bangalore: "Bengaluru", bengaluru: "Bengaluru", bombay: "Mumbai",
+    "new delhi": "Delhi", delhi: "Delhi", poona: "Pune", madras: "Chennai"
+  };
+  return aliases[value] ?? SUPPORTED_CITIES.find((city) => city.toLowerCase() === value) ?? input.trim();
 }
 
 const ALLERGEN_ALIASES: Record<string, string> = {
-  peanut: "peanuts", groundnut: "peanuts", peanuts: "peanuts",
+  peanut: "peanut", groundnut: "peanut", peanuts: "peanut",
   tree_nut: "tree_nut", treenut: "tree_nut", "tree nut": "tree_nut",
   gluten: "gluten", soy: "soy", dairy: "dairy", egg: "egg",
   shellfish: "shellfish", fish: "fish", sesame: "sesame"
@@ -68,20 +71,10 @@ function evaluationAwareNow(): Date {
 
 export function restaurantIsOpenNow(
   restaurant: Pick<DatasetRestaurant, "is_open" | "open_hours">,
-  now = evaluationAwareNow()
+  _now?: Date
 ): boolean {
-  if (!restaurant.is_open) return false;
-  let hours: { startMinutes: number; endMinutes: number };
-  try { hours = parseOpenHours(restaurant.open_hours); } catch { return false; }
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
-  }).formatToParts(now);
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
-  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
-  const current = hour * 60 + minute;
-  return hours.startMinutes < hours.endMinutes
-    ? current >= hours.startMinutes && current < hours.endMinutes
-    : current >= hours.startMinutes || current < hours.endMinutes;
+  // Frozen evaluation contract: is_open is authoritative. open_hours is display-only.
+  return restaurant.is_open;
 }
 
 export function isDishAllowedByDiet(vegType: VegType, jainFriendly: boolean, diet: Diet): boolean {

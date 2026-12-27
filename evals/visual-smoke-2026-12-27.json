@@ -1,0 +1,210 @@
+{
+  "baseURL": "http://127.0.0.1:3000",
+  "capturedAt": "2026-12-27T12:25:52.086Z",
+  "viewports": [
+    {
+      "route": "/",
+      "name": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "bodyWidth": 1440,
+      "horizontalOverflow": false,
+      "mainRect": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 5284.4375
+      }
+    },
+    {
+      "route": "/",
+      "name": "laptop-1280",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "bodyWidth": 1280,
+      "horizontalOverflow": false,
+      "mainRect": {
+        "x": 0,
+        "y": 0,
+        "width": 1280,
+        "height": 5097.546875
+      }
+    },
+    {
+      "route": "/",
+      "name": "mobile-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "horizontalOverflow": false,
+      "mainRect": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 7475.0625
+      }
+    },
+    {
+      "route": "/",
+      "name": "mobile-360",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "documentWidth": 360,
+      "bodyWidth": 360,
+      "horizontalOverflow": false,
+      "mainRect": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 7662.546875
+      }
+    },
+    {
+      "route": "/genie",
+      "name": "desktop-1440",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "documentWidth": 1440,
+      "bodyWidth": 1440,
+      "horizontalOverflow": false,
+      "feed": {
+        "x": 25,
+        "y": 314,
+        "right": 1017,
+        "bottom": 709,
+        "width": 992,
+        "height": 395
+      },
+      "composer": {
+        "x": 25,
+        "y": 709,
+        "right": 1017,
+        "bottom": 891,
+        "width": 992,
+        "height": 182
+      },
+      "composerVisible": true,
+      "composerControlsVisible": true,
+      "feedScrollable": true,
+      "feedScrollTop": 0,
+      "welcomeVisible": true
+    },
+    {
+      "route": "/genie",
+      "name": "laptop-1280",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "documentWidth": 1280,
+      "bodyWidth": 1280,
+      "horizontalOverflow": false,
+      "feed": {
+        "x": 25,
+        "y": 311,
+        "right": 857,
+        "bottom": 605,
+        "width": 832,
+        "height": 295
+      },
+      "composer": {
+        "x": 25,
+        "y": 605,
+        "right": 857,
+        "bottom": 787,
+        "width": 832,
+        "height": 182
+      },
+      "composerVisible": true,
+      "composerControlsVisible": true,
+      "feedScrollable": true,
+      "feedScrollTop": 0,
+      "welcomeVisible": true
+    },
+    {
+      "route": "/genie",
+      "name": "mobile-390",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "documentWidth": 390,
+      "bodyWidth": 390,
+      "horizontalOverflow": false,
+      "feed": {
+        "x": 13,
+        "y": 373,
+        "right": 377,
+        "bottom": 558,
+        "width": 364,
+        "height": 185
+      },
+      "composer": {
+        "x": 13,
+        "y": 558,
+        "right": 377,
+        "bottom": 815,
+        "width": 364,
+        "height": 257
+      },
+      "composerVisible": true,
+      "composerControlsVisible": true,
+      "feedScrollable": true,
+      "feedScrollTop": 0,
+      "welcomeVisible": true
+    },
+    {
+      "route": "/genie",
+      "name": "mobile-360",
+      "viewport": {
+        "width": 360,
+        "height": 800
+      },
+      "documentWidth": 360,
+      "bodyWidth": 360,
+      "horizontalOverflow": false,
+      "feed": {
+        "x": 13,
+        "y": 373,
+        "right": 347,
+        "bottom": 514,
+        "width": 334,
+        "height": 141
+      },
+      "composer": {
+        "x": 13,
+        "y": 514,
+        "right": 347,
+        "bottom": 771,
+        "width": 334,
+        "height": 257
+      },
+      "composerVisible": true,
+      "composerControlsVisible": true,
+      "feedScrollable": true,
+      "feedScrollTop": 0,
+      "welcomeVisible": true
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "signupStatus": 201,
+  "profileStatus": 200,
+  "status": "PASS",
+  "finishedAt": "2026-12-27T12:26:14.340Z"
+}

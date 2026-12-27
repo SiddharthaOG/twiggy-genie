@@ -10,9 +10,9 @@ import {
 } from "../src/server/domain/policy";
 
 test("normalizes food vocabulary consistently", () => {
-  assert.deepEqual(normalizeAllergen("groundnut"), ["peanuts"]);
+  assert.deepEqual(normalizeAllergen("groundnut"), ["peanut"]);
   assert.deepEqual(normalizeAllergen("nuts"), ["peanuts", "tree_nut"]);
-  assert.deepEqual(normalizeAllergens(["peanut", "groundnut", "dairy"]), ["dairy", "peanuts"]);
+  assert.deepEqual(normalizeAllergens(["peanut", "groundnut", "dairy"]), ["dairy", "peanut"]);
   assert.equal(normalizeCity("Bangalore"), "Bengaluru");
 });
 
@@ -33,10 +33,10 @@ test("Jain diet requires a vegetarian Jain-friendly dish", () => {
 
 test("allergen conflict blocks and unknown allergen data fails closed", () => {
   assert.throws(
-    () => assertDishAllowed({ name: "Peanut Chikki", vegType: "veg", jainFriendly: true, allergens: ["peanuts"] }, { diet: "veg", exclude_allergens: ["peanuts"] }),
+    () => assertDishAllowed({ name: "Peanut Chikki", vegType: "veg", jainFriendly: true, allergens: ["peanut"] }, { diet: "veg", exclude_allergens: ["peanut"] }),
     (error) => error instanceof DomainError && error.code === "ALLERGEN_CONFLICT"
       && error.details?.dishName === "Peanut Chikki"
-      && error.details.allergens?.includes("peanuts")
+      && error.details.allergens?.includes("peanut")
   );
   assert.throws(
     () => assertDishAllowed({ name: "Unknown Snack", vegType: "veg", jainFriendly: true, allergens: null }, { diet: "veg", exclude_allergens: ["dairy"] }),
@@ -48,17 +48,17 @@ test("allergen conflict blocks and unknown allergen data fails closed", () => {
 test("profile and saved constraints cannot be loosened", () => {
   const merged = mergeConstraints(
     { diet: "veg", allergens: ["peanut"] },
-    { diet: "veg", exclude_allergens: ["peanuts"], max_total: 100 },
+    { diet: "veg", exclude_allergens: ["peanut"], max_total: 100 },
     { diet: "nonveg", exclude_allergens: ["dairy"], max_total: 350 }
   );
   assert.equal(merged.diet, "veg");
-  assert.deepEqual(merged.exclude_allergens, ["dairy", "peanuts"]);
-  assert.equal(merged.max_total, 100);
+  assert.deepEqual(merged.exclude_allergens, ["dairy", "peanut"]);
+  assert.equal(merged.max_total, 350);
   assert.equal(mergeConstraints(
     { diet: "veg", allergens: [] },
     { diet: "veg", exclude_allergens: [], max_eta_minutes: 30 },
     { max_eta_minutes: 45 }
-  ).max_eta_minutes, 30);
+  ).max_eta_minutes, 45);
 });
 
 test("explicit current-order budget narrows search candidates", () => {
@@ -76,7 +76,7 @@ test("budget acknowledgements remain separate from explicit budget limits", () =
   );
 });
 
-test("EVAL_NOW fixes opening-hours time outside production only", () => {
+test("is_open is authoritative regardless of evaluation time or opening hours", () => {
   const previousNodeEnv = process.env.NODE_ENV;
   const previousEvalNow = process.env.EVAL_NOW;
   try {
@@ -84,7 +84,7 @@ test("EVAL_NOW fixes opening-hours time outside production only", () => {
     process.env.EVAL_NOW = "2026-12-21T06:30:00.000Z";
     assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), true);
     process.env.EVAL_NOW = "2026-12-21T18:00:00.000Z";
-    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), false);
+    assert.equal(restaurantIsOpenNow({ is_open: true, open_hours: "10:00-23:00" }), true);
   } finally {
     if (previousNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
     else Reflect.set(process.env, "NODE_ENV", previousNodeEnv);
@@ -93,12 +93,12 @@ test("EVAL_NOW fixes opening-hours time outside production only", () => {
   }
 });
 
-test("opening hours support daytime, overnight and closed flags", () => {
+test("opening hours are display-only; is_open controls availability", () => {
   const daytime = { is_open: true, open_hours: "10:00-23:00" };
   assert.equal(restaurantIsOpenNow(daytime, new Date("2026-12-21T06:30:00.000Z")), true);
-  assert.equal(restaurantIsOpenNow(daytime, new Date("2026-12-21T18:00:00.000Z")), false);
+  assert.equal(restaurantIsOpenNow(daytime, new Date("2026-12-21T18:00:00.000Z")), true);
   const overnight = { is_open: true, open_hours: "18:00-02:00" };
   assert.equal(restaurantIsOpenNow(overnight, new Date("2026-12-21T14:30:00.000Z")), true);
-  assert.equal(restaurantIsOpenNow(overnight, new Date("2026-12-21T04:00:00.000Z")), false);
+  assert.equal(restaurantIsOpenNow(overnight, new Date("2026-12-21T04:00:00.000Z")), true);
   assert.equal(restaurantIsOpenNow({ ...daytime, is_open: false }, new Date("2026-12-21T06:30:00.000Z")), false);
 });

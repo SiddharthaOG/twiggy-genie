@@ -83,7 +83,6 @@ export function evaluateSearchCandidates(params: {
     input.max_eta_minutes
   );
   const effectiveSpicePreference = requestConstraints?.spice_preference ?? input.spice_preference;
-  const effectiveOpenNow = requestConstraints?.open_now === true || input.open_now === true;
   const effectiveJainOnly = requestConstraints?.jain_only === true;
   const effectiveVegOnly = input.veg_only === true || effectiveJainOnly;
 
@@ -147,18 +146,21 @@ export function evaluateSearchCandidates(params: {
     const spicyCompatible = effectiveSpicePreference === "spicy"
       ? compatible.filter(dish => isSpicyDish(dish.spiceLevel))
       : compatible;
-    if (effectiveSpicePreference === "spicy" && !spicyCompatible.length) {
+    const matchingSpicy = effectiveSpicePreference === "spicy"
+      ? matchingCompatible.filter(dish => isSpicyDish(dish.spiceLevel))
+      : matchingCompatible;
+    if (effectiveSpicePreference === "spicy" && !matchingSpicy.length) {
       constraintEliminated += 1;
       return [];
     }
 
-    const isOpen = restaurantIsOpenNow({ is_open: restaurant.isOpen, open_hours: restaurant.openHours }, now);
-    if (effectiveOpenNow && !isOpen) {
+    const isOpen = restaurant.isOpen;
+    if (!isOpen) {
       closedCandidates += 1;
       return [];
     }
 
-    const etaPool = effectiveSpicePreference === "spicy" ? spicyCompatible : compatible;
+    const etaPool = matchingSpicy;
     const cheapest = etaPool.reduce((a, b) => a.price < b.price ? a : b);
     const fastest = etaPool.reduce((a, b) => a.prepMinutes < b.prepMinutes ? a : b);
     const eta = calculateEta(fastest.prepMinutes, haversineKm(profile.lat, profile.lng, restaurant.lat, restaurant.lng));
@@ -167,7 +169,7 @@ export function evaluateSearchCandidates(params: {
       return [];
     }
 
-    const preview = buildSearchMenuPreview(compatible.map(dish => ({
+    const preview = buildSearchMenuPreview(matchingCompatible.map(dish => ({
       id: dish.id,
       name: safeName(dish.name),
       price: dish.price,
@@ -177,7 +179,7 @@ export function evaluateSearchCandidates(params: {
       allergens: normalizeAllergens(dish.allergens),
       prepMinutes: dish.prepMinutes,
       rating: dish.rating
-    })), normalizedQuery, 4, effectiveSpicePreference);
+    })), normalizedQuery, 3, effectiveSpicePreference);
 
     return [{
       id: restaurant.id,
@@ -221,33 +223,40 @@ export function evaluateSearchCandidates(params: {
 export function evaluateMenuDishes(
   menu: SearchDishRow[],
   constraints: EffectiveConstraints,
-  requestConstraints?: Pick<RequestConstraints, "jain_only" | "max_dish_price">
+  requestConstraints?: Pick<RequestConstraints, "jain_only">
 ) {
-  return menu.map(dish => ({
-    id: dish.id,
-    name: safeName(dish.name),
-    price: dish.price,
-    veg: dish.vegType === "veg",
-    veg_type: dish.vegType,
-    jain_friendly: dish.jainFriendly,
-    eggetarian: dish.vegType === "veg" || dish.vegType === "egg",
-    spice_level: dish.spiceLevel,
-    allergens: normalizeAllergens(dish.allergens),
-    prep_time_minutes: dish.prepMinutes,
-    compatible_with_profile: (() => {
-      try {
-        assertDishAllowed({
-          vegType: dish.vegType as VegType,
-          jainFriendly: dish.jainFriendly,
-          allergens: dish.allergens,
-          price: dish.price
-        }, constraints, requestConstraints);
-        return true;
-      } catch {
-        return false;
-      }
-    })()
-  }));
+  return menu.map(dish => {
+    const blockedBy: Array<"DIET_VIOLATION" | "ALLERGEN_CONFLICT"> = [];
+    try {
+      assertDishAllowed({
+        name: safeName(dish.name),
+        vegType: dish.vegType as VegType,
+        jainFriendly: dish.jainFriendly,
+        allergens: dish.allergens,
+        price: dish.price
+      }, constraints, requestConstraints);
+    } catch (error) {
+      if (error instanceof DomainError && error.code === "DIET_VIOLATION") blockedBy.push("DIET_VIOLATION");
+      if (error instanceof DomainError && error.code === "ALLERGEN_CONFLICT") blockedBy.push("ALLERGEN_CONFLICT");
+      if (error instanceof DomainError && error.code === "ALLERGEN_DATA_UNKNOWN") blockedBy.push("ALLERGEN_CONFLICT");
+    }
+    const allowed = blockedBy.length === 0;
+    return {
+      id: dish.id,
+      name: safeName(dish.name),
+      price: dish.price,
+      veg: dish.vegType === "veg",
+      veg_type: dish.vegType,
+      jain_friendly: dish.jainFriendly,
+      eggetarian: dish.vegType === "veg" || dish.vegType === "egg",
+      spice_level: dish.spiceLevel,
+      allergens: normalizeAllergens(dish.allergens),
+      prep_time_minutes: dish.prepMinutes,
+      allowed,
+      blocked_by: blockedBy,
+      compatible_with_profile: allowed
+    };
+  });
 }
 
 async function activeCartConstraints(userId: string) {
@@ -290,16 +299,13 @@ export async function getRestaurantMenu(
   const profile = await loadProfile(userId);
   const [restaurant] = await getDb().select().from(restaurants).where(eq(restaurants.id, restaurantId)).limit(1);
   if (!restaurant) throw new DomainError("RESTAURANT_NOT_FOUND", "Restaurant does not exist.");
-  if (restaurant.city !== profile.city) {
-    throw new DomainError("NOT_SERVICEABLE", "Restaurant is outside the profile's service city.");
-  }
-
+  const isServiceable = restaurant.city === profile.city;
   const menu = await getDb().select().from(dishes).where(eq(dishes.restaurantId, restaurantId));
   const eta = menu.length
     ? calculateEta(Math.min(...menu.map(dish => dish.prepMinutes)), haversineKm(profile.lat, profile.lng, restaurant.lat, restaurant.lng))
     : null;
   const constraints = mergeConstraints(profile, await activeCartConstraints(userId), current);
-  const isOrderable = restaurantIsOpenNow({ is_open: restaurant.isOpen, open_hours: restaurant.openHours });
+  const isOrderable = isServiceable && restaurant.isOpen;
 
   return {
     restaurant: {
@@ -313,6 +319,6 @@ export async function getRestaurantMenu(
     },
     dishes: evaluateMenuDishes(menu, constraints, requestConstraints),
     is_orderable: isOrderable,
-    closed_reason: isOrderable ? null : restaurant.isOpen ? "OUTSIDE_OPEN_HOURS" : "RESTAURANT_MARKED_CLOSED"
+    blocked_reason: !isServiceable ? "NOT_SERVICEABLE" : !restaurant.isOpen ? "RESTAURANT_CLOSED" : null
   };
 }

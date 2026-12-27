@@ -456,7 +456,7 @@ export default function HomePage() {
         <div className="relative z-10 mx-auto mt-16 grid max-w-[1280px] gap-8 border-t border-white/15 pt-8 sm:grid-cols-3">
           <div><p className="display-font text-4xl">8</p><p className="mt-2 text-xs text-white/65">Typed MCP tools for discovery, menu, cart, preview and order lifecycle.</p></div>
           <div><p className="display-font text-4xl">Neon</p><p className="mt-2 text-xs text-white/65">Persistent profiles, carts, conversations, confirmations and orders.</p></div>
-          <div><p className="display-font text-4xl">11 / 25</p><p className="mt-2 text-xs text-white/65">Latest measured evaluation snapshot published honestly — not inflated.</p></div>
+          <div><p className="display-font text-4xl">18 / 25</p><p className="mt-2 text-xs text-white/65">Latest measured evaluation snapshot published honestly — not inflated.</p></div>
         </div>
       </section>
 

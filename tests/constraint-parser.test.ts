@@ -56,7 +56,7 @@ test("recognizes person diet but does not treat dish preferences as user diet", 
 test("normalizes explicit allergen restrictions", () => {
   assert.deepEqual(
     parseChatConstraints("no peanuts and allergic to dairy").exclude_allergens,
-    ["dairy", "peanuts"]
+    ["dairy", "peanut"]
   );
 });
 
