@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TwiggyMark } from "./brand";
 
@@ -12,6 +12,10 @@ const EXIT_ANIMATION_MS = 420;
 export function BrandPreloader() {
   const [visible, setVisible] = useState(false);
   const reduceMotion = useReducedMotion();
+
+  const dismiss = useCallback(() => {
+    setVisible(false);
+  }, []);
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -63,32 +67,79 @@ export function BrandPreloader() {
           role="status"
           aria-live="polite"
           aria-label="Loading Twiggy Genie"
+          data-testid="brand-preloader"
           initial={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] } }}
-          className="pointer-events-none fixed inset-0 z-[100] grid place-items-center bg-[var(--tw-cream)]"
+          className="fixed inset-0 z-[100] flex flex-col justify-between overflow-hidden bg-[var(--tw-dark)] text-[var(--tw-paper)]"
         >
+          {/* Atmospheric editorial food backdrop with warm espresso vignette */}
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <motion.img
+              src="/editorial/table-biryani.jpg"
+              alt=""
+              initial={{ scale: 1.06, opacity: 0.28 }}
+              animate={{ scale: 1, opacity: 0.34 }}
+              transition={{ duration: 1.8, ease: [0.22, 1, 0.36, 1] }}
+              className="h-full w-full object-cover object-center"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(circle at 50% 42%, rgba(26, 20, 16, 0.56) 0%, rgba(18, 13, 10, 0.88) 72%, rgba(18, 13, 10, 0.96) 100%)"
+              }}
+            />
+          </div>
+
+          {/* Top bar with immediate Skip control */}
+          <div className="relative z-10 flex items-center justify-between px-5 pt-5 sm:px-10 sm:pt-7">
+            <span className="eyebrow text-[10px] text-[var(--tw-saffron)]/85">
+              Hyderabad · Bengaluru · Mumbai · Delhi
+            </span>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wide text-[var(--tw-paper)] backdrop-blur-md transition-colors hover:border-[var(--tw-saffron)]/60 hover:bg-white/20"
+            >
+              Skip →
+            </button>
+          </div>
+
+          {/* Center editorial brand lockup */}
           <motion.div
-            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-col items-center gap-4"
+            exit={{ opacity: 0, y: -10, scale: 0.985 }}
+            transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 mx-auto flex max-w-lg flex-col items-center px-6 text-center"
           >
-            <div className="relative grid h-20 w-20 place-items-center rounded-[26px] bg-[var(--tw-espresso)] shadow-[0_24px_60px_rgba(31,23,18,.22)]">
+            <div className="relative grid h-20 w-20 place-items-center rounded-[26px] border border-[var(--tw-saffron)]/40 bg-[var(--tw-espresso)]/90 shadow-[0_24px_70px_rgba(0,0,0,.45),0_0_40px_rgba(246,179,61,.16)] sm:h-22 sm:w-22">
               <TwiggyMark className="h-11 w-11" animated />
             </div>
-            <div className="flex flex-col items-center gap-1">
-              <span className="display-font text-3xl tracking-tight text-[var(--tw-espresso)]">
-                twiggy
-              </span>
-              <span className="eyebrow text-[10px] text-[var(--tw-action)]">
-                genie · preparing your table
-              </span>
-            </div>
-            <div className="h-[2px] w-28 overflow-hidden rounded-full bg-[var(--tw-espresso)]/10">
-              <div className="tw-tool-trace-progress h-full w-full" />
-            </div>
+
+            <span className="display-font mt-6 text-5xl tracking-tight text-[var(--tw-paper)] sm:text-6xl">
+              twiggy<span className="text-[var(--tw-saffron)]">.</span>
+            </span>
+            <span className="eyebrow mt-2 text-[10px] tracking-[0.26em] text-[var(--tw-saffron)]">
+              genie · food, your way
+            </span>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-[var(--tw-paper)]/72">
+              Curated kitchens, verified diet & allergen rules, and your final say before every order.
+            </p>
           </motion.div>
+
+          {/* Bottom honest loading bar (no fabricated percentages) */}
+          <div className="relative z-10 px-5 pb-6 sm:px-10 sm:pb-8">
+            <div className="mx-auto flex max-w-md flex-col items-center gap-3">
+              <div className="flex w-full items-center justify-between text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--tw-paper)]/55">
+                <span>Preparing your table</span>
+                <span className="text-[var(--tw-saffron)]">Rules active</span>
+              </div>
+              <div className="h-[2px] w-full overflow-hidden rounded-full bg-white/15">
+                <div className="tw-tool-trace-progress h-full w-full" />
+              </div>
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
