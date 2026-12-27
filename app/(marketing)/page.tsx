@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { ConstraintChip } from "@/components/ui/constraint-chip";
@@ -166,8 +166,14 @@ export default function HomePage() {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bannerImgFailed, setBannerImgFailed] = useState(false);
   const reduceMotion = useReducedMotion();
+  const qualityRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress } = useScroll();
   const progressScaleX = useSpring(scrollYProgress, { stiffness: 280, damping: 32, restDelta: 0.001 });
+  const { scrollYProgress: qualityProgress } = useScroll({
+    target: qualityRef,
+    offset: ["start end", "start 0.25"]
+  });
+  const qualityWipeInset = useTransform(qualityProgress, [0, 1], ["4.5%", "0%"]);
 
   useEffect(() => {
     const chapters = Array.from(document.querySelectorAll<HTMLElement>("[data-process-step]"));
@@ -185,7 +191,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <main className="relative min-h-screen overflow-x-clip bg-[var(--tw-cream)]">
+    <main className="relative min-h-screen overflow-x-clip">
       {!reduceMotion && (
         <motion.div
           aria-hidden="true"
@@ -413,7 +419,12 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="quality" className="relative overflow-hidden bg-[var(--tw-dark)] px-5 py-24 text-[var(--tw-paper)] sm:px-10 lg:px-16">
+      <motion.section
+        id="quality"
+        ref={qualityRef}
+        style={reduceMotion ? undefined : { ["--tw-wipe-inset" as string]: qualityWipeInset }}
+        className="tw-diagonal-wipe relative overflow-hidden bg-[var(--tw-dark)] px-5 py-24 text-[var(--tw-paper)] sm:px-10 lg:px-16"
+      >
         <div className="pointer-events-none absolute inset-0 opacity-30">
           {HAS_EDITORIAL_BANNER_ASSET && !bannerImgFailed && (
             <Image
@@ -458,7 +469,7 @@ export default function HomePage() {
           <div><p className="display-font text-4xl">Neon</p><p className="mt-2 text-xs text-white/65">Persistent profiles, carts, conversations, confirmations and orders.</p></div>
           <div><p className="display-font text-4xl">18 / 25</p><p className="mt-2 text-xs text-white/65">Latest measured evaluation snapshot published honestly — not inflated.</p></div>
         </div>
-      </section>
+      </motion.section>
 
       <section className="px-5 py-24 sm:px-10 lg:px-16">
         <div className="mx-auto grid max-w-[1280px] items-center gap-10 rounded-[32px] border border-[var(--tw-line)] bg-[var(--tw-paper)] p-7 shadow-[0_22px_70px_rgba(31,23,18,.06)] sm:p-12 lg:grid-cols-[1fr_auto]">

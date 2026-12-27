@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import { AmbientBackdrop } from "@/components/ui/ambient-backdrop";
+import { BackgroundProvider } from "@/components/ui/background-provider";
 import { BrandPreloader } from "@/components/ui/brand-preloader";
 import { CustomCursor } from "@/components/ui/custom-cursor";
 import "./globals.css";
@@ -26,10 +27,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${uiFont.variable} ${displayFont.variable}`}>
-        <AmbientBackdrop />
-        <BrandPreloader />
-        <CustomCursor />
-        {children}
+        <BackgroundProvider>
+          <AmbientBackdrop />
+          <BrandPreloader />
+          <CustomCursor />
+          {children}
+        </BackgroundProvider>
       </body>
     </html>
   );
