@@ -320,6 +320,11 @@ function ChatWorkspace({
   useEffect(() => {
     const el = feedRef.current;
     if (!el || !isNearBottomRef.current) return;
+    // The welcome state is a designed landing surface, not a conversation
+    // history. Scrolling it to the bottom on mount hides its headline and
+    // suggestion chips on first load. Only auto-scroll once chat content or
+    // another actionable state exists.
+    if (messages.length === 0 && !shownPreview && !recentOrder && !chatError && !busy) return;
     el.scrollTo({
       top: el.scrollHeight,
       behavior: reduceMotion ? "auto" : "smooth"
@@ -345,7 +350,7 @@ function ChatWorkspace({
 
   return (
     <div className="tw-genie-workspace grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="tw-chat-panel card flex min-h-[min(74vh,780px)] flex-col overflow-hidden">
+      <section className="tw-chat-panel card flex flex-col overflow-hidden">
         <div className="tw-genie-panel-head flex items-center justify-between border-b border-[var(--tw-line)] px-5 py-4">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[var(--tw-espresso)] text-xl text-[var(--tw-saffron)]" aria-hidden="true">✳</span>

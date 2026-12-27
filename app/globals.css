@@ -235,8 +235,9 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 .tw-genie-workspace { align-items: stretch; gap: 18px; }
 .tw-chat-panel {
   position: relative;
-  min-height: min(760px, calc(100svh - 176px));
-  max-height: calc(100svh - 150px);
+  height: clamp(420px, calc(100svh - 240px), 720px);
+  min-height: 0;
+  max-height: calc(100svh - 200px);
   background:
     radial-gradient(ellipse at 8% 0%, rgba(246,179,61,.15), transparent 28rem),
     radial-gradient(ellipse at 92% 38%, rgba(46,125,91,.08), transparent 26rem),
@@ -251,6 +252,7 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   backdrop-filter: blur(18px);
 }
 .tw-conversation-feed {
+  min-height: 0;
   position: relative;
   z-index: 1;
   scrollbar-width: thin;
@@ -443,7 +445,7 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   .tw-mobile-cart-trigger { display: none !important; }
 }
 @media (max-width: 1279px) {
-  .tw-chat-panel { min-height: 620px; max-height: none; }
+  .tw-chat-panel { height: clamp(420px, calc(100svh - 240px), 720px); min-height: 0; max-height: calc(100svh - 200px); }
   .tw-genie-workspace { padding-bottom: 84px; }
   .tw-chat-composer { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
@@ -471,7 +473,7 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   .tw-genie-page-head { align-items: start; margin: 0 0 16px; }
   .tw-genie-page-head h1 { font-size: 2.3rem; }
   .tw-page-note { display: none; }
-  .tw-chat-panel { min-height: calc(100svh - 230px); border-radius: 22px; }
+  .tw-chat-panel { height: clamp(420px, calc(100svh - 240px), 720px); min-height: 0; max-height: calc(100svh - 200px); border-radius: 22px; }
   .tw-genie-panel-head { align-items: flex-start; gap: 12px; padding: 14px; }
   .tw-conversation-feed { padding: 14px; }
   .tw-empty-state { grid-template-columns: minmax(0,1fr); gap: 18px; }

@@ -1,4 +1,4 @@
-﻿import { normalizeAllergens, type Diet } from "../db/dataset-map";
+import { normalizeAllergens, type Diet } from "../db/dataset-map";
 import type { EffectiveConstraints } from "../db/schema";
 import type { ParsedChatConstraints } from "./constraint-parser";
 import { shouldCarryForwardLimit, type ClarificationContext } from "./clarification-state";
@@ -125,8 +125,14 @@ export function injectServerConstraintsIntoArgs(
   requestConstraints: RequestConstraints
 ): Record<string, unknown> {
   const rawConstraints = args.constraints && typeof args.constraints === "object"
-    ? args.constraints as Record<string, unknown>
+    ? { ...(args.constraints as Record<string, unknown>) }
     : {};
+  // Some providers emit explicit nulls for optional numeric fields. Zod tool
+  // schemas use optional numbers, not nullable numbers, so strip nulls before
+  // forwarding the call rather than turning an otherwise valid tool call into 400.
+  for (const [key, value] of Object.entries(rawConstraints)) {
+    if (value === null || value === undefined) delete rawConstraints[key];
+  }
   const modelAllergens = Array.isArray(rawConstraints.exclude_allergens)
     ? rawConstraints.exclude_allergens.filter((item): item is string => typeof item === "string")
     : [];
@@ -170,10 +176,11 @@ export function injectServerConstraintsIntoArgs(
   if (!jainOnly) delete injectedConstraints.jain_only;
   if (!openNow) delete injectedConstraints.open_now;
 
-  const nextArgs: Record<string, unknown> = {
-    ...args,
-    constraints: injectedConstraints
-  };
+  const nextArgs: Record<string, unknown> = { ...args };
+  for (const [key, value] of Object.entries(nextArgs)) {
+    if (value === null || value === undefined) delete nextArgs[key];
+  }
+  nextArgs.constraints = injectedConstraints;
 
   if (toolName === "search_restaurants") {
     if (maxDishPrice !== undefined) nextArgs.max_dish_price = maxDishPrice;

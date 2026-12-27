@@ -1,6 +1,6 @@
 const TRANSIENT_CONNECTION_CODES = new Set([
   "EACCES", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "EPIPE",
-  "08000", "08003", "08006", "57P01"
+  "08000", "08003", "08006", "57P01", "CONNECT_TIMEOUT"
 ]);
 
 function hasTransientConnectionError(error: unknown, depth = 0): boolean {

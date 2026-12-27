@@ -6,6 +6,7 @@ import { apiTokens, profiles, users } from "@/src/server/db/schema";
 import { normalizeAllergens, normalizeCity, normalizeDiet, SUPPORTED_CITIES } from "@/src/server/db/dataset-map";
 import { getCityCenter } from "@/src/server/domain/location";
 import { createOpaqueToken, hashOpaqueToken } from "@/src/server/auth/tokens";
+import { withDbConnectionRetry } from "@/src/server/db/retry";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     if (!SUPPORTED_CITIES.includes(city as (typeof SUPPORTED_CITIES)[number])) {
       return NextResponse.json({ error: { code: "NOT_SERVICEABLE", message: "City is not serviceable." } }, { status: 400 });
     }
-    const center = await getCityCenter(city);
+    const center = getCityCenter(city);
     if (!center) {
       return NextResponse.json({ error: { code: "DATASET_NOT_SEEDED", message: "Restaurant dataset must be seeded before issuing evaluation tokens." } }, { status: 503 });
     }

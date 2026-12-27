@@ -41,12 +41,10 @@ export function mergeConstraints(
     ...(saved?.exclude_allergens ?? []),
     ...(current?.exclude_allergens ?? [])
   ]);
-  const maxTotal = current?.max_total !== undefined && saved?.max_total !== undefined
-    ? Math.min(current.max_total, saved.max_total)
-    : current?.max_total ?? saved?.max_total;
-  const maxEta = current?.max_eta_minutes !== undefined && saved?.max_eta_minutes !== undefined
-    ? Math.min(current.max_eta_minutes, saved.max_eta_minutes)
-    : current?.max_eta_minutes ?? saved?.max_eta_minutes;
+  // The frozen contract treats an explicit current-call budget/ETA as a replacement,
+  // not a minimum with stale constraints from a previous request.
+  const maxTotal = current?.max_total ?? saved?.max_total;
+  const maxEta = current?.max_eta_minutes ?? saved?.max_eta_minutes;
   return {
     diet,
     exclude_allergens,
@@ -69,13 +67,14 @@ export function assertDishAllowed(
       diet: effectiveDiet
     });
   }
-  const blocked = constraints.exclude_allergens ?? [];
+  const blocked = normalizeAllergens(constraints.exclude_allergens ?? []);
   if (blocked.length > 0 && !Array.isArray(dish.allergens)) {
     throw new DomainError("ALLERGEN_DATA_UNKNOWN", "This dish has no verified allergen data and cannot be added.", {
       dishName: dish.name
     });
   }
-  const intersection = blocked.filter((item) => (dish.allergens ?? []).includes(item));
+  const normalizedDishAllergens = normalizeAllergens(dish.allergens ?? []);
+  const intersection = blocked.filter((item) => normalizedDishAllergens.includes(item));
   if (intersection.length > 0) {
     throw new DomainError("ALLERGEN_CONFLICT", "This dish conflicts with one or more declared allergens.", {
       dishName: dish.name,

@@ -109,6 +109,50 @@ function asErrorRecord(error: unknown): Record<string, unknown> {
   return error && typeof error === "object" ? error as Record<string, unknown> : {};
 }
 
+function redactProviderDiagnostic(value: string): string {
+  return value
+    .replace(/Bearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
+    .replace(/\b(?:gsk_|sk-)[A-Za-z0-9_-]{10,}\b/g, "[REDACTED_KEY]")
+    .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, "[REDACTED_DATABASE_URL]")
+    .replace(/(api[_-]?key|token|secret)\s*[:=]\s*["']?[^,\s"'{}]+/gi, "$1=[REDACTED]")
+    .replace(/[\r\n\t]+/g, " ")
+    .slice(0, 500);
+}
+
+function extractProviderDiagnostic(error: unknown, depth = 0): string | null {
+  if (depth > 3) return null;
+  const record = asErrorRecord(error);
+  const body = record.responseBody ?? record.body;
+  if (typeof body === "string") {
+    try {
+      const parsed = JSON.parse(body) as unknown;
+      const parsedRecord = asErrorRecord(parsed);
+      const errorRecord = asErrorRecord(parsedRecord.error ?? parsedRecord);
+      const fields = ["type", "code", "param", "message"]
+        .map((key) => errorRecord[key])
+        .filter((item): item is string => typeof item === "string" && item.length > 0);
+      if (fields.length) return fields.join(" / ");
+    } catch {
+      if (body.trim()) return body;
+    }
+  } else if (body && typeof body === "object") {
+    const bodyRecord = asErrorRecord(body);
+    const errorRecord = asErrorRecord(bodyRecord.error ?? bodyRecord);
+    const fields = ["type", "code", "param", "message"]
+      .map((key) => errorRecord[key])
+      .filter((item): item is string => typeof item === "string" && item.length > 0);
+    if (fields.length) return fields.join(" / ");
+  }
+  if (typeof record.message === "string" && record.message.trim()) return record.message;
+  return record.cause ? extractProviderDiagnostic(record.cause, depth + 1) : null;
+}
+
+/** A short, credential-redacted provider error detail for server logs only. */
+export function describeLlmProviderError(error: unknown): string | null {
+  const detail = extractProviderDiagnostic(error);
+  return detail ? redactProviderDiagnostic(detail) : null;
+}
+
 function readStatusCode(error: unknown, depth = 0): number | null {
   if (depth > 3) return null;
   const value = asErrorRecord(error);

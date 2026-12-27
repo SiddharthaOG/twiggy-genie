@@ -4,6 +4,7 @@ import {
   classifyLlmError,
   DEFAULT_GEMINI_MODEL,
   DEFAULT_GROQ_MODEL,
+  describeLlmProviderError,
   getLlmIdentity,
   GROQ_API_BASE_URL,
   resolveFallbackConfig,
@@ -106,6 +107,37 @@ test("fallback is allowed only for a Groq 429, 5xx, or timeout before the first 
   assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_FALLBACK_ENABLED: "false" }), false);
   assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_PROVIDER: "gemini" }), false);
   assert.equal(shouldFallbackBeforeFirstToken({ statusCode: 429 }, false, { ...env, LLM_FALLBACK_PROVIDER: "groq" }), false);
+});
+
+test("provider error diagnostics include safe Groq rejection details", () => {
+  const detail = describeLlmProviderError({
+    statusCode: 400,
+    responseBody: JSON.stringify({
+      error: {
+        type: "invalid_request_error",
+        code: "tool_use_failed",
+        param: "tools[0].function.parameters",
+        message: "Invalid tool schema. api_key=gsk_supersecret1234567890 Bearer gsk_supersecret1234567890"
+      }
+    })
+  });
+
+  assert.match(detail ?? "", /invalid_request_error/);
+  assert.match(detail ?? "", /tool_use_failed/);
+  assert.match(detail ?? "", /tools\[0\]\.function\.parameters/);
+  assert.doesNotMatch(detail ?? "", /gsk_supersecret1234567890/);
+  assert.match(detail ?? "", /api_key=\[REDACTED\]/);
+  assert.match(detail ?? "", /Bearer \[REDACTED\]/);
+});
+
+test("provider diagnostics redact database URLs and API tokens", () => {
+  const detail = describeLlmProviderError({
+    message: "Request failed with Authorization: Bearer abcdefghijklmnopqrstuvwxyz and postgresql://user:password@host/db"
+  });
+
+  assert.doesNotMatch(detail ?? "", /abcdefghijklmnopqrstuvwxyz/);
+  assert.doesNotMatch(detail ?? "", /user:password/);
+  assert.match(detail ?? "", /REDACTED_DATABASE_URL/);
 });
 
 test("Groq GPT-OSS defaults to low reasoning effort and validates overrides", () => {

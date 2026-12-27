@@ -55,16 +55,16 @@ export function matchesDishQuery(dishName: string, query: string): boolean {
 }
 
 export function isSpicyDish(spiceLevel: number): boolean {
-  return Number.isFinite(spiceLevel) && spiceLevel >= 2;
+  return Number.isFinite(spiceLevel) && spiceLevel >= 4;
 }
 
 export function buildSearchMenuPreview<T extends SearchDishCandidate>(
   dishes: T[],
   query: string | undefined,
-  limit = 4,
+  limit = 3,
   spicePreference?: "spicy" | "mild"
 ): T[] {
-  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 6));
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 3));
   return [...dishes].sort((left, right) => {
     const leftMatches = query ? matchesDishQuery(left.name, query) : false;
     const rightMatches = query ? matchesDishQuery(right.name, query) : false;

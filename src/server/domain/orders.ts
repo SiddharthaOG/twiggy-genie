@@ -7,7 +7,7 @@ import {
 } from "../db/schema";
 import { loadProfile } from "./user-context";
 import { acknowledgementsForOrder, assertDishAllowed, DomainError, mergeConstraints } from "./policy";
-import { restaurantIsOpenNow, type VegType } from "../db/dataset-map";
+import { restaurantIsOpenNow, normalizeAllergens, type VegType } from "../db/dataset-map";
 import { calculateEta, haversineKm } from "./location";
 import type { RequestConstraints } from "../chat/request-constraints";
 
@@ -75,12 +75,8 @@ export async function previewOrder(
     const rows = await loadCartRows(tx, lockedCart.id);
     if (rows.length === 0) throw new DomainError("CART_EMPTY", "Your cart is empty.");
     const constraints = mergeConstraints(profile, lockedCart.constraints as EffectiveConstraints, current);
-    const effectiveMaxTotal = requestConstraints?.max_total !== undefined && constraints.max_total !== undefined
-      ? Math.min(requestConstraints.max_total, constraints.max_total)
-      : requestConstraints?.max_total ?? constraints.max_total;
-    const effectiveMaxEta = requestConstraints?.max_eta_minutes !== undefined && constraints.max_eta_minutes !== undefined
-      ? Math.min(requestConstraints.max_eta_minutes, constraints.max_eta_minutes)
-      : requestConstraints?.max_eta_minutes ?? constraints.max_eta_minutes;
+    const effectiveMaxTotal = requestConstraints?.max_total ?? constraints.max_total;
+    const effectiveMaxEta = requestConstraints?.max_eta_minutes ?? constraints.max_eta_minutes;
     for (const item of rows) {
       assertDishAllowed({
         name: item.name,
@@ -96,7 +92,7 @@ export async function previewOrder(
 
     const snapshot: CartSnapshotItem[] = rows.map((item) => ({
       dishId: item.dishId, name: safeName(item.name), quantity: item.quantity,
-      unitPrice: item.unitPrice, allergens: item.allergens, vegType: item.vegType as VegType,
+      unitPrice: item.unitPrice, allergens: normalizeAllergens(item.allergens), vegType: item.vegType as VegType,
       jainFriendly: item.jainFriendly, spiceLevel: item.spiceLevel, prepMinutes: item.prepMinutes
     }));
     const subtotal = snapshot.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
@@ -110,7 +106,11 @@ export async function previewOrder(
     }
     await tx.update(carts).set({ constraints, updatedAt: new Date() }).where(eq(carts.id, lockedCart.id));
     const hash = makeCartHash(restaurant.id, snapshot);
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const now = new Date();
+    await tx.update(confirmations).set({ expiresAt: now }).where(and(
+      eq(confirmations.userId, userId), isNull(confirmations.usedAt), gt(confirmations.expiresAt, now)
+    ));
+    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
     const [confirmation] = await tx.insert(confirmations).values({
       userId, cartId: lockedCart.id, cartSnapshot: snapshot, cartHash: hash,
       restaurantId: restaurant.id, subtotal, deliveryFee, total,
@@ -159,19 +159,23 @@ type PlaceOrderResult =
   | { ok: false; code: string; message: string };
 
 export async function placeOrder(userId: string, confirmationId: string, confirmHighValue = false) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(confirmationId)) {
+    throw new DomainError("CONFIRMATION_INVALID", "The confirmation ID is invalid.");
+  }
   const result: PlaceOrderResult = await getDb().transaction(async (tx): Promise<PlaceOrderResult> => {
     const [confirmation] = await tx.select().from(confirmations)
       .where(and(eq(confirmations.id, confirmationId), eq(confirmations.userId, userId))).limit(1);
     if (!confirmation) return { ok: false, code: "NOT_FOUND", message: "Confirmation does not exist." };
 
-    await tx.execute(sql`SELECT id FROM confirmations WHERE id = ${confirmation.id} FOR UPDATE`);
+    // Lock order: cart first, then confirmation, consistently across order operations.
+    await tx.execute(sql`SELECT id FROM carts WHERE id = ${confirmation.cartId} FOR UPDATE`);
+    await tx.execute(sql`SELECT id FROM confirmations WHERE id = ${confirmation.id} AND user_id = ${userId} FOR UPDATE`);
     const [lockedConfirmation] = await tx.select().from(confirmations)
-      .where(eq(confirmations.id, confirmation.id)).limit(1);
+      .where(and(eq(confirmations.id, confirmation.id), eq(confirmations.userId, userId))).limit(1);
     if (!lockedConfirmation) return { ok: false, code: "NOT_FOUND", message: "Confirmation does not exist." };
     if (lockedConfirmation.usedAt) return { ok: false, code: "CONFIRMATION_USED", message: "This confirmation has already been used." };
     if (lockedConfirmation.expiresAt <= new Date()) return { ok: false, code: "CONFIRMATION_EXPIRED", message: "This confirmation has expired. Preview the order again." };
 
-    await tx.execute(sql`SELECT id FROM carts WHERE id = ${lockedConfirmation.cartId} FOR UPDATE`);
     const [cart] = await tx.select().from(carts).where(and(
       eq(carts.id, lockedConfirmation.cartId), eq(carts.userId, userId),
       eq(carts.status, "ACTIVE")
@@ -181,7 +185,7 @@ export async function placeOrder(userId: string, confirmationId: string, confirm
     const rows = await loadCartRows(tx, cart.id);
     const currentItems: CartSnapshotItem[] = rows.map((item) => ({
       dishId: item.dishId, name: safeName(item.name), quantity: item.quantity,
-      unitPrice: item.unitPrice, allergens: item.allergens, vegType: item.vegType as VegType,
+      unitPrice: item.unitPrice, allergens: normalizeAllergens(item.allergens), vegType: item.vegType as VegType,
       jainFriendly: item.jainFriendly, spiceLevel: item.spiceLevel, prepMinutes: item.prepMinutes
     }));
     if (makeCartHash(cart.restaurantId ?? "", currentItems) !== lockedConfirmation.cartHash) {

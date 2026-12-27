@@ -209,7 +209,7 @@ export function DiscoveryPanel() {
                 <h2 className="display-font mt-1 text-3xl text-[var(--tw-espresso)]">{menu.restaurant.name}</h2>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <ConstraintChip tone={menu.is_orderable ? "green" : "amber"}>
-                    {menu.is_orderable ? "Open for orders" : "Currently closed"}
+                    {menu.is_orderable ? "Open for orders" : menu.blocked_reason === "NOT_SERVICEABLE" ? "Outside your service city" : "Currently closed"}
                   </ConstraintChip>
                   <ConstraintChip>{menu.dishes.length} dishes</ConstraintChip>
                 </div>

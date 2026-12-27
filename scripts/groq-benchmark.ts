@@ -67,7 +67,9 @@ const MODELS = [
   { id: "llama-3.1-8b-instant", tier: "enterprise", input: null, output: null },
   { id: "qwen/qwen3-32b", tier: "retired", input: null, output: null },
   { id: "moonshotai/kimi-k2-instruct", tier: "unlisted", input: null, output: null },
-  { id: "qwen/qwen3.8-27b", tier: "preview", input: null, output: null }
+  { id: "qwen/qwen3.8-27b", tier: "preview", input: 0.80, output: 4.00 },
+  { id: "meta-models/muse-spark-open", tier: "preview-enterprise", input: null, output: null },
+  { id: "minimaxai/minimax-m2.7", tier: "enterprise", input: null, output: null }
 ] as const;
 const RUNS_PER_MODEL = 3;
 const BASE_PORT = 3210;

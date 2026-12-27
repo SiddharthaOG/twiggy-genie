@@ -31,11 +31,12 @@ test("specific dish queries are preserved", () => {
   assert.equal(normalizeDishSearchQuery("spicy masala dosa"), "masala dosa");
 });
 
-test("spicy threshold requires spiceLevel >= 2", () => {
+test("spicy threshold requires spiceLevel >= 4", () => {
   assert.equal(isSpicyDish(0), false);
   assert.equal(isSpicyDish(1), false);
-  assert.equal(isSpicyDish(2), true);
-  assert.equal(isSpicyDish(3), true);
+  assert.equal(isSpicyDish(2), false);
+  assert.equal(isSpicyDish(3), false);
+  assert.equal(isSpicyDish(4), true);
 });
 
 test("dish query matching handles case and token order", () => {
@@ -46,10 +47,10 @@ test("dish query matching handles case and token order", () => {
 
 test("menu preview ranks exact request matches first and stays compact", () => {
   const preview = buildSearchMenuPreview(dishes, "paneer biryani");
-  assert.equal(preview.length, 4);
+  assert.equal(preview.length, 3);
   assert.equal(preview[0]?.id, "D1");
   assert.equal(preview[1]?.id, "D3");
-  assert.equal(buildSearchMenuPreview(dishes, "paneer biryani", 20).length, 5);
+  assert.equal(buildSearchMenuPreview(dishes, "paneer biryani", 20).length, 3);
 });
 
 test("menu preview ranks spicy dishes first when requested", () => {
