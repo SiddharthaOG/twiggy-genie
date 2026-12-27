@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Button } from "../ui/button";
 import { ConstraintChip } from "../ui/constraint-chip";
 import { useModalDrawer } from "../ui/use-modal-drawer";
+import { usePrefersReducedMotion } from "../ui/use-prefers-reduced-motion";
 import {
   buildCartPatchPayload,
   createCartResponseTracker,
@@ -67,7 +68,7 @@ export function CartPanel({
   const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
 
   useModalDrawer({
     open: mobileOpen,

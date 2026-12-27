@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "motion/react";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 
 const INTERACTIVE_SELECTOR =
   'a, button, [role="button"], input, textarea, select, [data-cursor="interactive"], summary';
 
 export function CustomCursor() {
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
   const [enabled, setEnabled] = useState(false);
   const dotRef = useRef<HTMLDivElement | null>(null);
   const ringRef = useRef<HTMLDivElement | null>(null);
@@ -86,7 +86,7 @@ export function CustomCursor() {
     };
   }, [reduceMotion]);
 
-  if (!enabled) return null;
+  if (!enabled || reduceMotion) return null;
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[90] hidden md:block">

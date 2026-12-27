@@ -149,6 +149,10 @@ async function runCartSuite(browser, report) {
     await trigger.focus();
     await trigger.click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
 
     // Verify full initial content (restaurant, cuisine, dish name, subtotal, total)
     const sheetText = await page.locator("#tw-basket-panel").textContent();
@@ -194,6 +198,10 @@ async function runCartSuite(browser, report) {
     // 2. Close via backdrop click restores focus, overflow, and inert
     await trigger.click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
     await page.locator(".tw-mobile-cart-overlay").click({ position: { x: 10, y: 10 } });
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "detached" });
     const afterBackdrop = await page.evaluate(() => ({
@@ -208,6 +216,10 @@ async function runCartSuite(browser, report) {
     // Re-open for remaining checks
     await trigger.click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
 
     // Trap wrap check
     await page.keyboard.press("Shift+Tab");
@@ -264,6 +276,10 @@ async function runCartSuite(browser, report) {
     // Re-open, decrement to 0 -> remove payload omits quantity
     await trigger.click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
     await page.locator('button[aria-label="Decrease Smoked Paneer Tikka"]').click();
     await page.waitForTimeout(150);
     await page.locator('button[aria-label="Decrease Smoked Paneer Tikka"]').click();
@@ -314,6 +330,10 @@ async function runCartEdgeCases(browser, report) {
     await page.goto(`${BASE_URL}/ui-harness/cart`, { waitUntil: "networkidle" });
     await page.locator('button[aria-controls="tw-basket-panel"]').click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
     assert.equal(await page.locator('button:has-text("Preview order")').isDisabled(), true);
     report.cartEdgeCases.nonOrderablePreviewDisabled = true;
     await ctx.close();
@@ -362,6 +382,10 @@ async function runCartEdgeCases(browser, report) {
     await page.goto(`${BASE_URL}/ui-harness/cart`, { waitUntil: "networkidle" });
     await page.locator('button[aria-controls="tw-basket-panel"]').click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
 
     // Start deferred GET #2 via focus event
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -405,6 +429,10 @@ async function runCartEdgeCases(browser, report) {
     await page.goto(`${BASE_URL}/ui-harness/cart`, { waitUntil: "networkidle" });
     await page.locator('button[aria-controls="tw-basket-panel"]').click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
     await page.locator('button[aria-label="Increase Smoked Paneer Tikka"]').click();
     await page.waitForTimeout(200);
     assert.deepEqual(payloads[0], { dish_id: "dish_paneer_1", quantity: 20, mode: "set" });
@@ -424,6 +452,10 @@ async function runCartEdgeCases(browser, report) {
     await page.goto(`${BASE_URL}/ui-harness/cart`, { waitUntil: "networkidle" });
     await page.locator('button[aria-controls="tw-basket-panel"]').click();
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "visible" });
+    await page.waitForFunction(() => {
+      const panel = document.querySelector("#tw-basket-panel");
+      return Boolean(panel?.contains(document.activeElement) && document.activeElement?.getAttribute("aria-label") === "Close basket");
+    });
     await page.screenshot({ path: path.join(SHOTS_DIR, "cart-reduced-motion-390.png"), fullPage: false });
     await page.keyboard.press("Escape");
     await page.waitForSelector("#tw-basket-panel[role='dialog']", { state: "detached" });

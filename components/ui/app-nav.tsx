@@ -2,8 +2,9 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Brand } from "./brand";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 import { Button } from "./button";
 import { useModalDrawer } from "./use-modal-drawer";
 
@@ -36,7 +37,7 @@ export function FloatingNav({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const firstLinkRef = useRef<HTMLAnchorElement | null>(null);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = usePrefersReducedMotion();
 
   useModalDrawer({
     open: menuOpen,
