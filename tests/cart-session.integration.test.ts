@@ -3,7 +3,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import net from "node:net";
 import path from "node:path";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import test from "node:test";
+import { chromium } from "@playwright/test";
 import { config as loadDotEnv } from "dotenv";
 import { eq, inArray } from "drizzle-orm";
 import { getDb } from "../src/server/db/client";
@@ -107,10 +109,18 @@ test("MCP add_to_cart is visible to the matching session and isolated from anoth
     const port = await freePort();
     const baseUrl = "http://127.0.0.1:" + port;
     const standaloneServer = path.join(process.cwd(), ".next", "standalone", "server.js");
+    // Next standalone output intentionally omits static assets; copy them so browser tests hydrate React.
+    const standaloneNextDir = path.join(process.cwd(), ".next", "standalone", ".next");
+    mkdirSync(standaloneNextDir, { recursive: true });
+    const staticAssets = path.join(process.cwd(), ".next", "static");
+    if (existsSync(staticAssets)) cpSync(staticAssets, path.join(standaloneNextDir, "static"), { recursive: true });
+    const publicAssets = path.join(process.cwd(), "public");
+    if (existsSync(publicAssets)) cpSync(publicAssets, path.join(process.cwd(), ".next", "standalone", "public"), { recursive: true });
     child = spawn(process.execPath, [standaloneServer], {
       cwd: process.cwd(),
       env: {
         ...process.env,
+        APP_URL: baseUrl,
         HOSTNAME: "127.0.0.1",
         PORT: String(port),
         NEXT_TELEMETRY_DISABLED: "1"
@@ -322,6 +332,78 @@ test("MCP add_to_cart is visible to the matching session and isolated from anoth
     assert.equal(storedConfirmation.total, dish.price);
     assert.equal(storedConfirmation.usedAt, null, "Preview confirmation must remain unused until explicit approval.");
     console.log("CART_TEST: preview and persistent confirmation verified; no order placed.");
+
+    stage = "authenticated application Preview order API";
+    const appPreviewResponse = await fetch(baseUrl + "/api/cart/preview", {
+      method: "POST",
+      signal: AbortSignal.timeout(35_000),
+      headers: { Cookie: owner.cookie, "Content-Type": "application/json", "Cache-Control": "no-cache" },
+      body: JSON.stringify({ conversationId: ownerConversationId })
+    });
+    const appPreviewBody = await appPreviewResponse.clone().json() as Record<string, any>;
+    assert.equal(appPreviewResponse.status, 200,
+      "The actual Preview order app route must return HTTP 200: " + JSON.stringify(appPreviewBody).slice(0, 1200));
+    assert.ok(appPreviewBody.confirmation_id, "The app preview route must return a server-owned confirmation ID.");
+    assert.equal(appPreviewBody.total, dish.price, "The app preview total must match the cart.");
+    assert.equal(appPreviewBody.items?.[0]?.dish_id, dish.id, "The app preview must include the exact cart dish.");
+    const appPreviewStateResponse = await fetch(baseUrl + "/api/chat/session?id=" + encodeURIComponent(ownerConversationId), {
+      headers: { Cookie: owner.cookie, "Cache-Control": "no-cache" }
+    });
+    const appPreviewState = await appPreviewStateResponse.json() as { state?: string };
+    assert.ok(["AWAITING_CONFIRMATION", "AWAITING_HIGH_VALUE"].includes(appPreviewState.state ?? ""),
+      "The app preview route must persist pending confirmation state.");
+    console.log("CART_TEST: authenticated Preview order route returns a visible preview and persists confirmation; no order placed.");
+
+    stage = "browser Preview order button";
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const browserContext = await browser.newContext();
+      await browserContext.addCookies([{
+        name: "twiggy_session",
+        value: owner.cookie.slice("twiggy_session=".length),
+        domain: "127.0.0.1",
+        path: "/",
+        httpOnly: true,
+        sameSite: "Lax"
+      }]);
+      await browserContext.addInitScript((conversationId: string) => {
+        window.localStorage.setItem("twiggy:conversationId", conversationId);
+      }, ownerConversationId);
+      const page = await browserContext.newPage();
+      const browserErrors: string[] = [];
+      page.on("pageerror", error => browserErrors.push(error.message));
+      page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
+      await page.goto(baseUrl + "/genie", { waitUntil: "domcontentloaded" });
+      await page.getByLabel("Ask Genie what to eat").waitFor({ state: "visible", timeout: 20_000 });
+      await page.waitForResponse(response =>
+        response.url().endsWith("/api/cart") && response.request().method() === "GET" && response.status() === 200,
+        { timeout: 20_000 }
+      );
+      await page.getByRole("button", { name: "Browse kitchens" }).click();
+      await page.route("**/api/cart/preview", async route => {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        await route.continue();
+      });
+      const previewResponsePromise = page.waitForResponse(response =>
+        response.url().includes("/api/cart/preview") && response.request().method() === "POST",
+        { timeout: 25_000 }
+      );
+      await page.getByRole("button", { name: /Preview order/i }).click();
+      const loadingButton = page.getByRole("button", { name: /Preparing preview/i });
+      await loadingButton.waitFor({ state: "visible", timeout: 2_000 });
+      assert.equal(await loadingButton.isDisabled(), true, "Preview button must prevent duplicate requests while loading.");
+      const browserPreviewResponse = await previewResponsePromise;
+      assert.equal(browserPreviewResponse.status(), 200,
+        "Clicking the visible Preview order button must call the authenticated preview API successfully.");
+      await page.getByText("Order preview", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+      assert.equal(await page.getByRole("button", { name: "Concierge" }).getAttribute("aria-pressed"), "true",
+        "Previewing from Browse kitchens must switch back to Concierge so the preview is visible.");
+      assert.equal(browserErrors.length, 0, "Preview order UI must not emit browser errors: " + browserErrors.join(" | "));
+      console.log("CART_TEST: real browser Preview order button click displayed the preview card; no order placed.");
+      await browserContext.close();
+    } finally {
+      await browser.close();
+    }
 
     const ownerOrdersResponse = await fetch(baseUrl + "/api/orders", {
       signal: AbortSignal.timeout(20_000),

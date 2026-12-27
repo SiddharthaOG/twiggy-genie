@@ -72,6 +72,7 @@ export function GenieChat() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [reconfirm, setReconfirm] = useState(false);
   const [notice, setNotice] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -141,6 +142,7 @@ export function GenieChat() {
     setPreviewError("");
     setNotice("");
     setReconfirm(false);
+    setPreviewing(true);
     try {
       const response = await fetch("/api/cart/preview", {
         method: "POST",
@@ -158,6 +160,8 @@ export function GenieChat() {
       }
     } catch (cause) {
       setPreviewError(cause instanceof Error ? cause.message : "Preview failed.");
+    } finally {
+      setPreviewing(false);
     }
   }, [conversation]);
 
@@ -233,6 +237,7 @@ export function GenieChat() {
       onPreview={onPreview}
       preview={preview}
       previewError={previewError}
+      previewing={previewing}
       notice={notice}
       confirming={confirming}
       reconfirm={reconfirm}
@@ -250,6 +255,7 @@ function ChatWorkspace({
   onPreview,
   preview,
   previewError,
+  previewing,
   notice,
   confirming,
   reconfirm,
@@ -260,9 +266,10 @@ function ChatWorkspace({
   conversationId: string;
   initialMessages: UIMessage[];
   recentOrder: OrderSnapshot | null;
-  onPreview: () => void;
+  onPreview: () => Promise<void>;
   preview: Preview | null;
   previewError: string;
+  previewing: boolean;
   notice: string;
   confirming: boolean;
   reconfirm: boolean;
@@ -316,6 +323,12 @@ function ChatWorkspace({
     onDismissPreview();
   }, [onDismissPreview, serverPreviewPart]);
   const busy = status === "submitted" || status === "streaming";
+  const handlePreview = useCallback(async () => {
+    // The preview card lives in the Concierge feed; switch tabs before requesting it
+    // so a preview initiated from Browse kitchens is never hidden.
+    setWorkspaceTab("concierge");
+    await onPreview();
+  }, [onPreview]);
 
   useEffect(() => {
     const el = feedRef.current;
@@ -503,7 +516,7 @@ function ChatWorkspace({
       </section>
 
       <div className="xl:sticky xl:top-5 xl:h-[calc(100vh-40px)]">
-        <CartPanel refreshSignal={refreshKey} onPreview={onPreview} />
+        <CartPanel refreshSignal={refreshKey} onPreview={handlePreview} previewing={previewing} />
       </div>
     </div>
   );
