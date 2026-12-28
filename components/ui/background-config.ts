@@ -16,7 +16,7 @@ export type BackgroundProfile = {
 };
 
 /**
- * Twiggy Genie warm editorial palette adapted for the Canvas 2D vector grid.
+ * Shared route profiles and warm editorial palette for the ambient background renderers.
  * Espresso / cocoa fine lines with restrained ember-saffron cursor warmth.
  */
 const ESPRESSO_RGB = "31, 23, 18";
@@ -55,11 +55,11 @@ export const BACKGROUND_PROFILES: Record<BackgroundMode, BackgroundProfile> = {
   },
   concierge: {
     gridSpacing: 64,
-    lineOpacity: 0.042,
-    dotOpacity: 0.1,
-    glowOpacity: 0.055,
-    distortionRadius: 155,
-    distortionStrength: 6,
+    lineOpacity: 0.075,
+    dotOpacity: 0.16,
+    glowOpacity: 0.09,
+    distortionRadius: 175,
+    distortionStrength: 10,
     parallaxStrength: 6,
     lineColorRgb: ESPRESSO_RGB,
     dotColorRgb: COCOA_RGB,
