@@ -572,7 +572,7 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   body::after { opacity: .05; }
 }
 
-/* WebGL ambience — real perspective mesh, with a CSS fallback only when WebGL is unavailable. */
+/* WebGL ambience — full-screen shader-rendered contour ribbons, with a CSS fallback. */
 .tw-webgl-grid-canvas {
   display: block;
   opacity: .96;
