@@ -195,8 +195,8 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 .tw-vector-grid-fallback[data-bg-mode="concierge"] {
   background-size: 64px 64px;
   background-image:
-    linear-gradient(to right, rgba(31, 23, 18, 0.018) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 23, 18, 0.018) 1px, transparent 1px);
+    linear-gradient(to right, rgba(31, 23, 18, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(31, 23, 18, 0.03) 1px, transparent 1px);
 }
 .tw-vector-grid-fallback[data-bg-mode="checkout"] {
   background-size: 72px 72px;
@@ -241,8 +241,10 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 .tw-nav-link:hover::after, .tw-nav-link[aria-current="page"]::after { transform: scaleX(1); }
 
 /* App shell & Genie chat */
-.tw-route-page { min-height: 100vh; overflow-x: clip; background: transparent; }
+.tw-route-page { position: relative; z-index: 1; min-height: 100vh; overflow-x: clip; background: transparent; }
 .tw-app-page {
+  position: relative;
+  z-index: 1;
   min-height: 100svh;
   background:
     radial-gradient(ellipse at 4% 12%, rgba(246,179,61,.085), transparent 28rem),
@@ -271,7 +273,8 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   line-height: 1.55;
 }
 .tw-page-note strong { color: var(--tw-espresso); }
-.tw-genie-workspace { align-items: stretch; gap: 18px; }
+.tw-genie-workspace { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 18px; }
+.tw-genie-workspace > div { min-height: 0; }
 .tw-chat-panel {
   position: relative;
   height: clamp(420px, calc(100svh - 240px), 720px);
@@ -482,6 +485,8 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 /* Responsive breakpoints */
 @media (min-width: 1280px) {
   .tw-mobile-cart-trigger { display: none !important; }
+  .tw-genie-workspace { height: clamp(480px, calc(100svh - 250px), 900px); }
+  .tw-chat-panel { height: 100%; max-height: none; }
 }
 @media (max-width: 1279px) {
   .tw-chat-panel { height: clamp(420px, calc(100svh - 240px), 720px); min-height: 0; max-height: calc(100svh - 200px); }
@@ -551,4 +556,16 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   .tw-bg-orb-a, .tw-bg-orb-b { transform: none !important; }
   .tw-diagonal-wipe { clip-path: none !important; }
   body::after { opacity: .05; }
+}
+
+/* WebGL ambience — real perspective mesh, with a CSS fallback only when WebGL is unavailable. */
+.tw-webgl-grid-canvas {
+  display: block;
+  opacity: .96;
+}
+.tw-ambient-backdrop[data-webgl-ready="true"] {
+  background-image: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-webgl-grid-canvas { opacity: .7; }
 }

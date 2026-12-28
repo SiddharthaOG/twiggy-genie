@@ -166,7 +166,7 @@ export function DiscoveryPanel() {
 
   if (selectedId) {
     return (
-      <section className="card flex min-h-[min(74vh,780px)] flex-col overflow-hidden">
+      <section className="card flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="flex items-center justify-between border-b border-[var(--tw-line)] bg-[var(--tw-paper)] px-5 py-4">
           <button
             type="button"
@@ -271,7 +271,7 @@ export function DiscoveryPanel() {
   }
 
   return (
-    <section className="card flex min-h-[min(74vh,780px)] flex-col overflow-hidden">
+    <section className="card flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="space-y-3 border-b border-[var(--tw-line)] bg-[var(--tw-paper)] px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
