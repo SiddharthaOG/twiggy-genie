@@ -132,7 +132,7 @@ void main() {
   contentMask = mix(contentMask, checkoutMask, uIsCheckout);
 
   // Outer viewport soft vignette so lines fade gracefully near top/bottom edges.
-  float edgeFade = smoothstep(-0.56, -0.30, vUv.y - 0.5) * smoothstep(0.58, 0.34, vUv.y - 0.5);
+  float edgeFade = smoothstep(-0.56, -0.30, vUv.y - 0.5) * (1.0 - smoothstep(0.34, 0.58, vUv.y - 0.5));
 
   // Restrained ember-saffron warmth carried softly by the pointer wake.
   float warmMix = clamp(wake * 0.85, 0.0, 1.0);
@@ -164,7 +164,7 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
         canvas,
         alpha: true,
         antialias: true,
-        powerPreference: "high-performance",
+        powerPreference: "low-power",
         depth: false,
         stencil: false,
         preserveDrawingBuffer: false
