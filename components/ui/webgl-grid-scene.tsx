@@ -15,7 +15,6 @@ uniform vec2 uPointer;
 uniform float uPointerActive;
 uniform float uMotion;
 varying vec2 vGrid;
-varying float vPointerInfluence;
 
 void main() {
   vec3 displaced = position;
@@ -33,7 +32,6 @@ void main() {
   displaced.y += influence * 1.35 + ripple * 0.32 + ambientWave * 0.14 * uMotion;
 
   vGrid = gridPosition;
-  vPointerInfluence = influence;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
 }
 `;
@@ -182,6 +180,20 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       uniforms.uPointerActive.value = 0;
     };
 
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      host.dataset.webglReady = "false";
+      if (frameId) {
+        window.cancelAnimationFrame(frameId);
+        frameId = 0;
+      }
+    };
+
+    const onContextRestored = () => {
+      host.dataset.webglReady = "true";
+      if (reduceMotion) renderer.render(scene, camera);
+      else scheduleFrame();
+    };
     const onVisibility = () => {
       pageVisible = !document.hidden;
       if (pageVisible && !reduceMotion) scheduleFrame();
@@ -214,6 +226,9 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       }
     }
 
+    canvas.addEventListener("webglcontextlost", onContextLost);
+    canvas.addEventListener("webglcontextrestored", onContextRestored);
+
     resize();
     if (!reduceMotion) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -233,6 +248,8 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       document.removeEventListener("pointerleave", onPointerLeave);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", resize);
+      canvas.removeEventListener("webglcontextlost", onContextLost);
+      canvas.removeEventListener("webglcontextrestored", onContextRestored);
       scene.remove(grid);
       geometry.dispose();
       material.dispose();

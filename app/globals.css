@@ -273,7 +273,8 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   line-height: 1.55;
 }
 .tw-page-note strong { color: var(--tw-espresso); }
-.tw-genie-workspace { align-items: stretch; gap: 18px; }
+.tw-genie-workspace { min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 18px; }
+.tw-genie-workspace > div { min-height: 0; }
 .tw-chat-panel {
   position: relative;
   height: clamp(420px, calc(100svh - 240px), 720px);
@@ -484,7 +485,7 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 /* Responsive breakpoints */
 @media (min-width: 1280px) {
   .tw-mobile-cart-trigger { display: none !important; }
-  .tw-genie-workspace { height: clamp(560px, calc(100svh - 250px), 900px); }
+  .tw-genie-workspace { height: clamp(480px, calc(100svh - 250px), 900px); }
   .tw-chat-panel { height: 100%; max-height: none; }
 }
 @media (max-width: 1279px) {
