@@ -84,8 +84,7 @@ const path = require("node:path");
         renderer: gl?.getParameter(gl.RENDERER) ?? null,
         ready: backdrop?.dataset.webglReady ?? null,
         mode: canvas?.dataset.mode ?? null,
-        plane: canvas?.dataset.plane ?? null,
-        cameraDistance: Number(canvas?.dataset.cameraDistance ?? 0),
+        style: canvas?.dataset.style ?? null,
         canvasRect: rect ? {
           x: Math.round(rect.x), y: Math.round(rect.y),
           width: Math.round(rect.width), height: Math.round(rect.height)
@@ -317,7 +316,7 @@ const path = require("node:path");
       report.webglChecks.every(check =>
         check.canvasPresent && check.webgl2 && !check.contextLost && check.ready === "true" &&
         check.mode === (check.route === "/" ? "landing" : "concierge") &&
-        check.plane === "yz" && check.cameraDistance >= 52 &&
+        check.style === "editorial-contour" &&
         check.canvasRect?.x === 0 && check.canvasRect?.y === 0 &&
         check.canvasRect?.width === check.expectedWidth && check.canvasRect?.height === check.expectedHeight
       );

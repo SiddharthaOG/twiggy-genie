@@ -188,21 +188,35 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 }
 .tw-vector-grid-fallback {
   background-image:
-    linear-gradient(to right, rgba(31, 23, 18, 0.032) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 23, 18, 0.032) 1px, transparent 1px);
-  background-size: 56px 56px;
+    repeating-linear-gradient(
+      -18deg,
+      rgba(31, 23, 18, 0.026) 0px,
+      rgba(31, 23, 18, 0.026) 1px,
+      transparent 1px,
+      transparent 148px
+    ),
+    radial-gradient(ellipse 68% 64% at 28% 46%, rgba(250, 245, 237, 0.85), transparent 72%);
 }
 .tw-vector-grid-fallback[data-bg-mode="concierge"] {
-  background-size: 64px 64px;
   background-image:
-    linear-gradient(to right, rgba(31, 23, 18, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 23, 18, 0.03) 1px, transparent 1px);
+    repeating-linear-gradient(
+      -18deg,
+      rgba(31, 23, 18, 0.018) 0px,
+      rgba(31, 23, 18, 0.018) 1px,
+      transparent 1px,
+      transparent 176px
+    ),
+    radial-gradient(ellipse 62% 62% at 50% 48%, rgba(250, 245, 237, 0.9), transparent 74%);
 }
 .tw-vector-grid-fallback[data-bg-mode="checkout"] {
-  background-size: 72px 72px;
   background-image:
-    linear-gradient(to right, rgba(31, 23, 18, 0.01) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 23, 18, 0.01) 1px, transparent 1px);
+    repeating-linear-gradient(
+      -18deg,
+      rgba(31, 23, 18, 0.008) 0px,
+      rgba(31, 23, 18, 0.008) 1px,
+      transparent 1px,
+      transparent 210px
+    );
 }
 .tw-diagonal-wipe {
   --tw-wipe-inset: 0%;

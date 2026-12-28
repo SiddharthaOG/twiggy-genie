@@ -9,70 +9,142 @@ type WebGLGridSceneProps = {
   reduceMotion: boolean;
 };
 
-const GRID_CAMERA_DISTANCE = 54;
-const GRID_WALL_X = -1.4;
-
 const vertexShader = `
-uniform float uTime;
-uniform vec2 uPointer;
-uniform float uPointerActive;
-uniform float uMotion;
-varying vec2 vGrid;
+varying vec2 vUv;
 
 void main() {
-  vec3 displaced = position;
-  vec2 gridPosition = position.yz;
-  vec2 pointerDelta = gridPosition - uPointer;
-  float pointerDistance = length(pointerDelta);
-  float influence = exp(-pointerDistance * pointerDistance / 105.0) * uPointerActive;
-
-  // The pointer pushes the vertical wall toward the camera, with ripples travelling outwards.
-  float ripple = sin(pointerDistance * 0.48 - uTime * 1.65)
-    * exp(-pointerDistance * 0.035) * influence;
-  float ambientWave = sin(gridPosition.x * 0.075 + uTime * 0.20)
-    * cos(gridPosition.y * 0.085 - uTime * 0.17);
-
-  displaced.x += influence * 1.35 + ripple * 0.32 + ambientWave * 0.14 * uMotion;
-
-  vGrid = gridPosition;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
 }
 `;
 
 const fragmentShader = `
-uniform float uLineOpacity;
-uniform float uDotOpacity;
-uniform float uGlowOpacity;
-uniform float uPointerActive;
+precision highp float;
+
+uniform float uTime;
+uniform float uScroll;
+uniform float uMotion;
+uniform vec2 uResolution;
 uniform vec2 uPointer;
+uniform vec2 uPointerVel;
+uniform float uPointerActive;
+uniform float uLineOpacity;
+uniform float uGlowOpacity;
+uniform float uDistortStrength;
+uniform float uShowDiagonals;
+uniform float uIsConcierge;
+uniform float uIsCheckout;
 uniform vec3 uLineColor;
 uniform vec3 uAccentColor;
-varying vec2 vGrid;
+
+varying vec2 vUv;
+
+// Smooth screen-space anti-aliased line from a continuous periodic field.
+float contourLine(float field, float freq, float thicknessPx) {
+  float scaled = field * freq;
+  float dist = abs(fract(scaled - 0.5) - 0.5);
+  float grad = max(fwidth(scaled), 0.0001);
+  float pxDist = dist / grad;
+  return 1.0 - smoothstep(0.0, thicknessPx, pxDist);
+}
+
+// Soft single hairline from a signed distance value.
+float singleHairline(float dist, float thicknessPx) {
+  float grad = max(fwidth(dist), 0.0001);
+  float pxDist = abs(dist) / grad;
+  return 1.0 - smoothstep(0.0, thicknessPx, pxDist);
+}
 
 void main() {
-  const float spacing = 2.6;
-  vec2 cell = abs(fract(vGrid / spacing + 0.5) - 0.5);
-  float lineDistance = min(cell.x, cell.y);
-  float lineWidth = max(max(fwidth(vGrid.x / spacing), fwidth(vGrid.y / spacing)) * 0.95, 0.0025);
-  float gridLine = 1.0 - smoothstep(lineWidth, lineWidth + 0.012, lineDistance);
+  vec2 res = max(uResolution, vec2(1.0));
+  float aspect = res.x / res.y;
 
-  vec2 nearestIntersection = cell * spacing;
-  float intersectionDistance = length(nearestIntersection);
-  float dotPoint = 1.0 - smoothstep(0.045, 0.15, intersectionDistance);
+  // Aspect-corrected normalized coordinates centered at (0, 0).
+  vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+  vec2 ptr = (uPointer - 0.5) * vec2(aspect, 1.0);
 
-  float pointerDistance = distance(vGrid, uPointer);
-  float pointerGlow = exp(-pointerDistance * pointerDistance / 82.0) * uPointerActive;
+  // Subtle scroll-linked parallax drift (vertical).
+  float scrollOffset = uScroll * 0.24;
 
-  // Let the lower edge of the wall dissolve gently into the page.
-  float verticalFade = smoothstep(-52.0, -16.0, vGrid.x);
-  float alpha = (gridLine * uLineOpacity + dotPoint * uDotOpacity
-    + pointerGlow * uGlowOpacity * 0.22) * verticalFade;
+  // Wide, silky pointer wake (no tight thumbprint pinch).
+  vec2 delta = p - ptr;
+  float dist = length(delta);
+  float radius = 0.56;
+  float falloff = exp(-(dist * dist) / (radius * radius * 0.52));
+  float wake = falloff * uPointerActive * uMotion;
 
-  vec3 color = mix(uLineColor, uAccentColor, clamp(pointerGlow * 0.92 + dotPoint * 0.10, 0.0, 1.0));
-  color += uAccentColor * pointerGlow * 0.12;
+  // Smooth directional push + gentle trailing velocity swirl.
+  vec2 dir = dist > 0.0001 ? (delta / dist) : vec2(0.0);
+  vec2 warped = p;
+  warped -= dir * wake * (0.042 * uDistortStrength);
+  warped -= uPointerVel * falloff * uPointerActive * 0.12 * uMotion;
 
-  if (alpha < 0.004) discard;
-  gl_FragColor = vec4(color, min(alpha, 0.58));
+  // Gentle organic breathing along two angled axes.
+  float t = uTime * 0.16 * uMotion;
+  vec2 q = vec2(
+    warped.x * 0.92 + warped.y * 0.34,
+    warped.y * 0.96 - warped.x * 0.22 + scrollOffset
+  );
+
+  // Layered harmonic scalar field -> smooth, architectural topographic ribbons.
+  float f = q.y * 1.15;
+  f += 0.32 * sin(q.x * 1.65 + t * 0.90 + sin(q.y * 1.10 - t * 0.45) * 0.65);
+  f += 0.16 * sin(q.x * 2.85 - q.y * 1.35 - t * 0.62);
+  f += 0.08 * cos(q.x * 0.95 + q.y * 2.15 + t * 0.48);
+
+  // Subtle ripple carried outward by the silk wake.
+  f += wake * 0.085 * sin(dist * 9.5 - uTime * 2.1);
+
+  // Primary smooth contour ribbons (low density, crisp sub-pixel AA).
+  float primaryLines = contourLine(f, 3.8, 1.35);
+
+  // Secondary whisper-fine contour offset for depth (only faintly visible).
+  float secondaryLines = contourLine(f + 0.13, 3.8, 0.9) * 0.42;
+
+  // Optional editorial slanted guides on landing / preloader (Monument-inspired framing).
+  float diagGuide = 0.0;
+  if (uShowDiagonals > 0.5) {
+    float slantA = (p.x * 0.38 + p.y) - 0.16 + scrollOffset * 0.18;
+    float slantB = (p.x * 0.38 + p.y) + 0.54 + scrollOffset * 0.12;
+    diagGuide = max(
+      singleHairline(slantA, 1.15) * 0.52,
+      singleHairline(slantB, 1.0) * 0.36
+    );
+  }
+
+  float lines = max(max(primaryLines, secondaryLines), diagGuide);
+
+  // Soft editorial quiet-zone masks so typography & UI sit on calm paper.
+  // Landing: gently protects left-center hero copy while keeping outer margins & framing crisp.
+  vec2 heroCenter = vec2((0.29 - 0.5) * aspect, 0.04);
+  float heroDist = length((p - heroCenter) / vec2(0.56 * aspect, 0.62));
+  float landingMask = mix(0.22, 1.0, smoothstep(0.18, 0.92, heroDist));
+
+  // Concierge (/genie): calm center workspace, crisp contours along outer frame.
+  float centerDist = length(p / vec2(0.52 * aspect, 0.68));
+  float conciergeMask = mix(0.16, 1.0, smoothstep(0.12, 0.96, centerDist));
+
+  // Checkout (/orders): whisper-quiet throughout.
+  float checkoutMask = mix(0.18, 0.72, smoothstep(0.2, 1.0, centerDist));
+
+  float contentMask = landingMask;
+  contentMask = mix(contentMask, conciergeMask, uIsConcierge);
+  contentMask = mix(contentMask, checkoutMask, uIsCheckout);
+
+  // Outer viewport soft vignette so lines fade gracefully near top/bottom edges.
+  float edgeFade = smoothstep(-0.56, -0.30, vUv.y - 0.5) * (1.0 - smoothstep(0.34, 0.58, vUv.y - 0.5));
+
+  // Restrained ember-saffron warmth carried softly by the pointer wake.
+  float warmMix = clamp(wake * 0.85, 0.0, 1.0);
+  vec3 strokeColor = mix(uLineColor, uAccentColor, warmMix * 0.78);
+
+  float lineAlpha = lines * uLineOpacity * (1.0 + warmMix * 0.42) * contentMask * (0.35 + 0.65 * edgeFade);
+  float glowAlpha = wake * uGlowOpacity * 0.12 * contentMask;
+  float alpha = min(lineAlpha + glowAlpha, 0.28);
+
+  if (alpha < 0.002) discard;
+  vec3 finalColor = mix(strokeColor, uAccentColor, glowAlpha / max(alpha, 0.0001) * 0.55);
+  gl_FragColor = vec4(finalColor, alpha);
 }
 `;
 
@@ -105,29 +177,42 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
     host.dataset.webglReady = "true";
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(clampDpr(window.devicePixelRatio || 1, window.matchMedia("(pointer: coarse)").matches));
+    renderer.setPixelRatio(
+      clampDpr(window.devicePixelRatio || 1, window.matchMedia("(pointer: coarse)").matches)
+    );
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
-    camera.position.set(GRID_CAMERA_DISTANCE, 0, 0);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    // PlaneGeometry starts in XY; rotate it into a vertical YZ wall facing the X-axis camera.
-    const geometry = new THREE.PlaneGeometry(132, 112, 220, 186);
-    geometry.rotateY(Math.PI / 2);
+    // Fullscreen quad: zero vertex-mesh kinks, analytical fwidth AA per pixel.
+    const geometry = new THREE.PlaneGeometry(2, 2);
 
-    const pointer = new THREE.Vector2(0, 0);
-    const pointerTarget = new THREE.Vector2(0, 0);
+    const parseRgb = (rgb: string) => {
+      const parts = rgb.split(",").map((v) => Number(v.trim()) / 255);
+      return new THREE.Color(parts[0] ?? 0.12, parts[1] ?? 0.09, parts[2] ?? 0.07);
+    };
+
+    const pointer = new THREE.Vector2(0.5, 0.5);
+    const pointerTarget = new THREE.Vector2(0.5, 0.5);
+    const pointerVel = new THREE.Vector2(0, 0);
+    const prevPointer = new THREE.Vector2(0.5, 0.5);
+
     const uniforms = {
       uTime: { value: 0 },
-      uPointer: { value: pointer },
-      uPointerActive: { value: 0 },
+      uScroll: { value: 0 },
       uMotion: { value: reduceMotion ? 0 : 1 },
-      uLineOpacity: { value: profile.lineOpacity * 2.0 },
-      uDotOpacity: { value: profile.dotOpacity * 1.65 },
-      uGlowOpacity: { value: profile.glowOpacity * 1.8 },
-      uLineColor: { value: new THREE.Color(0x514238) },
-      uAccentColor: { value: new THREE.Color(0xc87827) }
+      uResolution: { value: new THREE.Vector2(window.innerWidth, Math.max(1, window.innerHeight)) },
+      uPointer: { value: pointer },
+      uPointerVel: { value: pointerVel },
+      uPointerActive: { value: 0 },
+      uLineOpacity: { value: Math.max(0.032, profile.lineOpacity * 1.18) },
+      uGlowOpacity: { value: profile.glowOpacity },
+      uDistortStrength: { value: Math.min(1.6, profile.distortionStrength / 10) },
+      uShowDiagonals: { value: profile.showDiagonals ? 1 : 0 },
+      uIsConcierge: { value: mode === "concierge" ? 1 : 0 },
+      uIsCheckout: { value: mode === "checkout" ? 1 : 0 },
+      uLineColor: { value: parseRgb(profile.lineColorRgb) },
+      uAccentColor: { value: parseRgb(profile.accentColorRgb) }
     };
 
     const material = new THREE.ShaderMaterial({
@@ -136,51 +221,54 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       fragmentShader,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      depthTest: false,
       toneMapped: false
     });
 
-    const grid = new THREE.Mesh(geometry, material);
-    grid.position.x = GRID_WALL_X;
-    scene.add(grid);
-
-    const wallPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -GRID_WALL_X);
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    const hitPoint = new THREE.Vector3();
+    const quad = new THREE.Mesh(geometry, material);
+    scene.add(quad);
 
     let pageVisible = !document.hidden;
+    let pointerInside = false;
+    let scrollTarget = 0;
+    let scrollCurrent = 0;
     let frameId = 0;
     let lastFrame = 0;
     let elapsed = 0;
     let disposed = false;
 
+    const readScrollProgress = () => {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      scrollTarget = Math.max(0, Math.min(1, (window.scrollY || 0) / maxScroll));
+    };
+
     const resize = () => {
       const width = Math.max(1, window.innerWidth);
       const height = Math.max(1, window.innerHeight);
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      if (reduceMotion) renderer.render(scene, camera);
+      uniforms.uResolution.value.set(width, height);
+      readScrollProgress();
+      if (reduceMotion) {
+        uniforms.uScroll.value = scrollTarget;
+        renderer.render(scene, camera);
+      }
     };
 
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === "touch") return;
-      pointerNdc.set(
-        (event.clientX / window.innerWidth) * 2 - 1,
-        -(event.clientY / window.innerHeight) * 2 + 1
+      pointerTarget.set(
+        event.clientX / Math.max(1, window.innerWidth),
+        1 - event.clientY / Math.max(1, window.innerHeight)
       );
-      raycaster.setFromCamera(pointerNdc, camera);
-      if (raycaster.ray.intersectPlane(wallPlane, hitPoint)) {
-        pointerTarget.set(hitPoint.y, hitPoint.z);
-
-        uniforms.uPointerActive.value = 1;
-      }
+      pointerInside = true;
     };
 
     const onPointerLeave = () => {
+      pointerInside = false;
+    };
 
-      uniforms.uPointerActive.value = 0;
+    const onScroll = () => {
+      readScrollProgress();
     };
 
     const onContextLost = (event: Event) => {
@@ -197,10 +285,13 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       if (reduceMotion) renderer.render(scene, camera);
       else scheduleFrame();
     };
+
     const onVisibility = () => {
       pageVisible = !document.hidden;
-      if (pageVisible && !reduceMotion) scheduleFrame();
-      else if (frameId) {
+      if (pageVisible && !reduceMotion) {
+        lastFrame = 0;
+        scheduleFrame();
+      } else if (frameId) {
         window.cancelAnimationFrame(frameId);
         frameId = 0;
       }
@@ -209,16 +300,31 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
     const render = (timestamp: number) => {
       frameId = 0;
       if (disposed || !pageVisible) return;
-      if (timestamp - lastFrame < 30) {
-        scheduleFrame();
-        return;
-      }
 
-      const delta = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 1 / 30;
+      const delta = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.05) : 1 / 60;
       lastFrame = timestamp;
       elapsed += delta;
+
+      // Frame-rate independent smooth exponential damping (silky at 60/120/144Hz).
+      const pointerEase = 1 - Math.exp(-delta * 5.2);
+      const activeEase = 1 - Math.exp(-delta * 3.8);
+      const scrollEase = 1 - Math.exp(-delta * 6.0);
+
+      prevPointer.copy(pointer);
+      pointer.lerp(pointerTarget, pointerEase);
+
+      const vx = (pointer.x - prevPointer.x) / Math.max(delta, 0.008);
+      const vy = (pointer.y - prevPointer.y) / Math.max(delta, 0.008);
+      pointerVel.x += (Math.max(-1.2, Math.min(1.2, vx)) - pointerVel.x) * (1 - Math.exp(-delta * 7.5));
+      pointerVel.y += (Math.max(-1.2, Math.min(1.2, vy)) - pointerVel.y) * (1 - Math.exp(-delta * 7.5));
+
+      const activeTarget = pointerInside ? 1 : 0;
+      uniforms.uPointerActive.value += (activeTarget - uniforms.uPointerActive.value) * activeEase;
+
+      scrollCurrent += (scrollTarget - scrollCurrent) * scrollEase;
+      uniforms.uScroll.value = scrollCurrent;
       uniforms.uTime.value = elapsed;
-      pointer.lerp(pointerTarget, 0.085);
+
       renderer.render(scene, camera);
       scheduleFrame();
     };
@@ -236,6 +342,7 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
     if (!reduceMotion) {
       window.addEventListener("pointermove", onPointerMove, { passive: true });
       document.addEventListener("pointerleave", onPointerLeave);
+      window.addEventListener("scroll", onScroll, { passive: true });
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("resize", resize, { passive: true });
       scheduleFrame();
@@ -249,11 +356,12 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       if (frameId) window.cancelAnimationFrame(frameId);
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("webglcontextrestored", onContextRestored);
-      scene.remove(grid);
+      scene.remove(quad);
       geometry.dispose();
       material.dispose();
       renderer.dispose();
@@ -267,8 +375,7 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       aria-hidden="true"
       data-component="webgl-grid"
       data-mode={mode}
-      data-plane="yz"
-      data-camera-distance={GRID_CAMERA_DISTANCE}
+      data-style="editorial-contour"
       className="tw-webgl-grid-canvas pointer-events-none fixed inset-0 h-full w-full"
     />
   );
