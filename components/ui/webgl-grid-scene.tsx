@@ -9,6 +9,9 @@ type WebGLGridSceneProps = {
   reduceMotion: boolean;
 };
 
+const GRID_CAMERA_DISTANCE = 54;
+const GRID_WALL_X = -1.4;
+
 const vertexShader = `
 uniform float uTime;
 uniform vec2 uPointer;
@@ -18,18 +21,18 @@ varying vec2 vGrid;
 
 void main() {
   vec3 displaced = position;
-  vec2 gridPosition = position.xz;
+  vec2 gridPosition = position.yz;
   vec2 pointerDelta = gridPosition - uPointer;
   float pointerDistance = length(pointerDelta);
   float influence = exp(-pointerDistance * pointerDistance / 105.0) * uPointerActive;
 
-  // The pointer creates a soft, physical lift with ripples travelling outwards.
+  // The pointer pushes the vertical wall toward the camera, with ripples travelling outwards.
   float ripple = sin(pointerDistance * 0.48 - uTime * 1.65)
     * exp(-pointerDistance * 0.035) * influence;
   float ambientWave = sin(gridPosition.x * 0.075 + uTime * 0.20)
     * cos(gridPosition.y * 0.085 - uTime * 0.17);
 
-  displaced.y += influence * 1.35 + ripple * 0.32 + ambientWave * 0.14 * uMotion;
+  displaced.x += influence * 1.35 + ripple * 0.32 + ambientWave * 0.14 * uMotion;
 
   vGrid = gridPosition;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
@@ -45,13 +48,12 @@ uniform vec2 uPointer;
 uniform vec3 uLineColor;
 uniform vec3 uAccentColor;
 varying vec2 vGrid;
-varying float vPointerInfluence;
 
 void main() {
   const float spacing = 2.6;
   vec2 cell = abs(fract(vGrid / spacing + 0.5) - 0.5);
   float lineDistance = min(cell.x, cell.y);
-  float lineWidth = max(fwidth(vGrid.x / spacing) * 0.95, 0.0025);
+  float lineWidth = max(max(fwidth(vGrid.x / spacing), fwidth(vGrid.y / spacing)) * 0.95, 0.0025);
   float gridLine = 1.0 - smoothstep(lineWidth, lineWidth + 0.012, lineDistance);
 
   vec2 nearestIntersection = cell * spacing;
@@ -61,10 +63,10 @@ void main() {
   float pointerDistance = distance(vGrid, uPointer);
   float pointerGlow = exp(-pointerDistance * pointerDistance / 82.0) * uPointerActive;
 
-  // Fade the far edge so the perspective grid melts into the warm page.
-  float depthFade = smoothstep(-43.0, 20.0, vGrid.y);
+  // Let the lower edge of the wall dissolve gently into the page.
+  float verticalFade = smoothstep(-52.0, -16.0, vGrid.x);
   float alpha = (gridLine * uLineOpacity + dotPoint * uDotOpacity
-    + pointerGlow * uGlowOpacity * 0.22) * depthFade;
+    + pointerGlow * uGlowOpacity * 0.22) * verticalFade;
 
   vec3 color = mix(uLineColor, uAccentColor, clamp(pointerGlow * 0.92 + dotPoint * 0.10, 0.0, 1.0));
   color += uAccentColor * pointerGlow * 0.12;
@@ -107,11 +109,12 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
-    camera.position.set(0, 28, 33);
-    camera.lookAt(0, 0, -2);
+    camera.position.set(GRID_CAMERA_DISTANCE, 0, 0);
+    camera.lookAt(0, 0, 0);
 
+    // PlaneGeometry starts in XY; rotate it into a vertical YZ wall facing the X-axis camera.
     const geometry = new THREE.PlaneGeometry(132, 112, 220, 186);
-    geometry.rotateX(-Math.PI / 2);
+    geometry.rotateY(Math.PI / 2);
 
     const pointer = new THREE.Vector2(0, 0);
     const pointerTarget = new THREE.Vector2(0, 0);
@@ -138,10 +141,10 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
     });
 
     const grid = new THREE.Mesh(geometry, material);
-    grid.position.y = -1.4;
+    grid.position.x = GRID_WALL_X;
     scene.add(grid);
 
-    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1.4);
+    const wallPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), -GRID_WALL_X);
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     const hitPoint = new THREE.Vector3();
@@ -168,8 +171,8 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
         -(event.clientY / window.innerHeight) * 2 + 1
       );
       raycaster.setFromCamera(pointerNdc, camera);
-      if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
-        pointerTarget.set(hitPoint.x, hitPoint.z);
+      if (raycaster.ray.intersectPlane(wallPlane, hitPoint)) {
+        pointerTarget.set(hitPoint.y, hitPoint.z);
 
         uniforms.uPointerActive.value = 1;
       }
@@ -264,6 +267,8 @@ export function WebGLGridScene({ mode, reduceMotion }: WebGLGridSceneProps) {
       aria-hidden="true"
       data-component="webgl-grid"
       data-mode={mode}
+      data-plane="yz"
+      data-camera-distance={GRID_CAMERA_DISTANCE}
       className="tw-webgl-grid-canvas pointer-events-none fixed inset-0 h-full w-full"
     />
   );
