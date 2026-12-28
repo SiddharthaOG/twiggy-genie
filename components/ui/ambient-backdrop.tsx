@@ -2,16 +2,11 @@
 
 import { BACKGROUND_PROFILES } from "./background-config";
 import { useBackground } from "./background-provider";
-import { VectorGridCanvas } from "./vector-grid-canvas";
+import { WebGLGridScene } from "./webgl-grid-scene";
 
 /**
- * Lightweight, GPU-composited global ambient backdrop.
- * Combines Twiggy Genie's warm ceramic/linen radial depth with the reusable
- * Monument-inspired Canvas 2D vector grid. Mounted once in the root layout so
- * route transitions never create duplicate canvases or interrupt interactions.
- *
- * Orb parallax reads `--bg-norm-x` / `--bg-norm-y` written by BackgroundProvider
- * so there is no duplicate global pointermove listener or second rAF loop.
+ * One root-mounted WebGL environment shared by every route.
+ * The warm CSS grid remains a deliberate fallback when WebGL is unavailable.
  */
 export function AmbientBackdrop() {
   const { mode, reduceMotion } = useBackground();
@@ -23,7 +18,7 @@ export function AmbientBackdrop() {
       aria-hidden="true"
       data-component="ambient-backdrop"
       data-bg-mode={mode}
-      className="tw-vector-grid-fallback pointer-events-none fixed inset-0 -z-10 overflow-hidden"
+      className="tw-ambient-backdrop tw-vector-grid-fallback pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
       <div
         className="tw-ambient-orb tw-bg-orb-a absolute -left-24 top-12 h-[34rem] w-[34rem] rounded-full blur-3xl transition-opacity duration-700 will-change-transform"
@@ -43,7 +38,7 @@ export function AmbientBackdrop() {
             "radial-gradient(circle at 55% 45%, rgba(46, 125, 91, 0.14), rgba(247, 235, 221, 0.06) 60%, transparent 75%)"
         }}
       />
-      <VectorGridCanvas mode={mode} reduceMotion={reduceMotion} />
+      <WebGLGridScene mode={mode} reduceMotion={reduceMotion} />
     </div>
   );
 }

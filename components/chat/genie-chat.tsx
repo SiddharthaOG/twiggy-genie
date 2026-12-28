@@ -521,7 +521,7 @@ function ChatWorkspace({
         )}
       </section>
 
-      <div className="xl:sticky xl:top-5 xl:h-[calc(100vh-40px)]">
+      <div className="xl:sticky xl:top-5 xl:h-full">
         <CartPanel refreshSignal={refreshKey} onPreview={handlePreview} previewing={previewing} />
       </div>
     </div>
