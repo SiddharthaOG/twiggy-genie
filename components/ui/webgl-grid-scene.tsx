@@ -96,10 +96,10 @@ void main() {
   f += wake * 0.085 * sin(dist * 9.5 - uTime * 2.1);
 
   // Primary smooth contour ribbons (low density, crisp sub-pixel AA).
-  float primaryLines = contourLine(f, 3.8, 1.35);
+  float primaryLines = contourLine(f, 3.8, 1.55);
 
   // Secondary whisper-fine contour offset for depth (only faintly visible).
-  float secondaryLines = contourLine(f + 0.13, 3.8, 0.9) * 0.42;
+  float secondaryLines = contourLine(f + 0.13, 3.8, 1.05) * 0.42;
 
   // Optional editorial slanted guides on landing / preloader (Monument-inspired framing).
   float diagGuide = 0.0;
@@ -107,8 +107,8 @@ void main() {
     float slantA = (p.x * 0.38 + p.y) - 0.16 + scrollOffset * 0.18;
     float slantB = (p.x * 0.38 + p.y) + 0.54 + scrollOffset * 0.12;
     diagGuide = max(
-      singleHairline(slantA, 1.15) * 0.52,
-      singleHairline(slantB, 1.0) * 0.36
+      singleHairline(slantA, 1.25) * 0.52,
+      singleHairline(slantB, 1.1) * 0.36
     );
   }
 

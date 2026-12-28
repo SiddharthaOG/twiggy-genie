@@ -75,6 +75,16 @@ flowchart TD
 
 The MCP server registers eight tools. The conversational model is intentionally exposed to six: `view_cart` is not model-exposed, and `place_order` is withheld from model control. The server handles cart reads and order placement through its own authenticated flow. In particular, the server validates the user's explicit approval against a server-owned confirmation before creating an order.
 
+## Ambient visual system
+
+A single route-aware ambient background is mounted by `app/layout.tsx` inside `BackgroundProvider`. `AmbientBackdrop` supplies the warm editorial CSS fallback and ambient colour orbs, then renders `WebGLGridScene` once for the whole application.
+
+The WebGL scene is a full-screen quad rendered by Three.js, not a perspective floor or wall mesh. Its fragment shader builds a layered harmonic scalar field and draws smooth topographic contour ribbons from that field. `fwidth()` provides screen-space anti-aliasing so the lines stay smooth across viewport sizes and device-pixel ratios. Route masks keep the background quieter behind important content; diagonal framing guides are limited to the landing page and preloader.
+
+Pointer movement creates a broad, damped wake, while scroll progress adds subtle drift. Animation uses frame-rate-independent exponential damping, pauses when the document is hidden, and handles WebGL context loss/restoration and cleanup. Reduced-motion users receive a stationary render without an animation loop. When WebGL cannot initialise, the route-aware CSS hairline/radial fallback remains visible.
+
+The main implementation points are `components/ui/background-provider.tsx` (route and motion state), `components/ui/background-config.ts` (route profiles), `components/ui/ambient-backdrop.tsx` (root composition), `components/ui/webgl-grid-scene.tsx` (shader and renderer lifecycle), and the `.tw-vector-grid-fallback` / `.tw-webgl-grid-canvas` rules in `app/globals.css`.
+
 ## MCP tools
 
 | Tool | Responsibility | Effect |
@@ -319,12 +329,13 @@ Current demo: https://twiggy-genie-lac.vercel.app/
 
 ## Verification status
 
-**Last verified: 27 December 2026.** Detailed evidence is maintained in [evals/FINAL_RELIABILITY_REPORT_2026-12-27.md](evals/FINAL_RELIABILITY_REPORT_2026-12-27.md) and [evals/visual-smoke-2026-12-27.json](evals/visual-smoke-2026-12-27.json). Visual screenshots are retained locally under `reports/visual-smoke-2026-12-27/`.
+**Current ambient-background revision verified: 28 December 2026.** The broader application evidence is maintained in [evals/FINAL_RELIABILITY_REPORT_2026-12-27.md](evals/FINAL_RELIABILITY_REPORT_2026-12-27.md) and [evals/visual-smoke-2026-12-27.json](evals/visual-smoke-2026-12-27.json). Visual screenshots are retained locally under `reports/visual-smoke-2026-12-27/`.
 
 - TypeScript typecheck: passed.
-- Unit tests: 122 passed, 0 failed, 1 intentionally skipped (the database-backed cart isolation test is opt-in).
-- ESLint: 0 errors; 1 existing unused-disable warning in `scripts/design-capture.cjs`.
+- Unit tests: 130 passed, 0 failed, 1 intentionally skipped (the database-backed cart isolation test is opt-in).
+- ESLint: 0 errors and 0 warnings.
 - Next.js standalone production build: passed. The standalone test bundle must include `.next/static` and `public` alongside `.next/standalone`.
+- Ambient WebGL contour revision: typecheck, lint, unit tests, production build and UI cart/order harness passed; browser rendering was inspected at 1440 x 900 and 390 x 844 with no console or page errors. The full database-backed visual smoke remains restricted to an explicitly allowlisted disposable Preview/test database.
 - UI cart/order harness: passed at 390 x 844 and 360 x 800, including focus management, cart mutation races, quantity bounds, preview gating, order cancellation and reduced-motion behavior.
 - Real local browser flow: signup, profile save, logout, login, authenticated chat session and fresh Genie render passed; no console or page errors.
 - Responsive visual smoke: passed at 1440 x 900, 1280 x 800, 390 x 844 and 360 x 800. Landing and Genie had no horizontal overflow. Genie composer and welcome heading were visible at all four viewports; no console errors, page errors, failed requests or HTTP errors were recorded.
