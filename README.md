@@ -8,7 +8,6 @@ Twiggy Genie turns a natural-language food request into restaurant discovery, me
 - **Repository:** https://github.com/SiddharthaOG/twiggy-genie
 - **Architecture:** [docs/architecture.md](docs/architecture.md)
 - **MCP reference:** [docs/mcp-tools.md](docs/mcp-tools.md)
-- **Dataset audit:** [DATASET_AUDIT.md](DATASET_AUDIT.md)
 
 The restaurant and menu catalogue uses seeded demonstration data. Order status is simulated; live restaurant inventory, payments and courier tracking are not connected.
 
@@ -107,7 +106,13 @@ Browser checks are available through \`npm run test:e2e:local\`, \`npm run test:
 
 ## Evaluation
 
-The latest recorded 25-intent benchmark is **18/25 (72%)** using Groq GPT-OSS 20B. The run recorded no hard-constraint violations and three value-integrity failures. Results are in [evals/](evals/).
+The recorded 25-intent evaluation on Groq GPT-OSS 20B showed:
+
+- **18/25 intents completed (72%).**
+- **0 hard-constraint violations.**
+- **3 value-integrity failures**, involving dish-price lines and unverified dish mentions.
+
+Evaluation inputs and outputs are maintained in [evals/](evals/).
 
 ## Deployment
 
