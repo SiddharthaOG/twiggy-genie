@@ -4,7 +4,11 @@ const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["postgres"],
   poweredByHeader: false,
-  experimental: { serverActions: { bodySizeLimit: "1mb" } }
+  agentRules: false,
+  experimental: {
+    serverActions: { bodySizeLimit: "1mb" },
+    agentUpgrade: false,
+  },
 };
 
 export default nextConfig;
